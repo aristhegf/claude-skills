@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="description" content="Drifting psychedelic paisley teardrops morphing and rotating across a near-black field in green, sage and gold.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paisley Drift</title>
+<script>
+/* theme hook: the canvas loads the tile with ?theme=light|dark (or stamps data-theme on <html>).
+   Runs before first paint — no dark flash. Standalone default stays dark. */
+(function(){var t=new URLSearchParams(location.search).get('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);})();
+</script>
+<style>
+  /* theme tokens — dark defaults; light = deepened poster inks on cream. --ps07-p1..p8 is the JS paisley palette, --ps07-blend drops the additive glow in light. */
+  :root{
+    --ps07-bg:#0a0612; --ps07-blend:lighter; --ps07-wash:rgba(10,6,18,0.16); --ps07-seed:#0a0612; --ps07-cap:#fff; --ps07-cap-o:.42;
+    --ps07-p1:#7ABE37; --ps07-p2:#4E8020; --ps07-p3:#B4C2A8; --ps07-p4:#D9BE87; --ps07-p5:#ffd23d; --ps07-p6:#ffa03d; --ps07-p7:#94A187; --ps07-p8:#C09C59;
+  }
+  :root[data-theme="light"]{
+    --ps07-bg:#f4f2e6; --ps07-blend:source-over; --ps07-wash:rgba(244,242,230,0.16); --ps07-seed:#f7f5ec; --ps07-cap:#25301a; --ps07-cap-o:.62;
+    --ps07-p1:#5c8f1c; --ps07-p2:#33570f; --ps07-p3:#8fa07f; --ps07-p4:#a8873f; --ps07-p5:#b8890c; --ps07-p6:#a85d10; --ps07-p7:#5f6c4e; --ps07-p8:#7f6528;
+  }
+  html,body{margin:0;height:100%;background:var(--ps07-bg);overflow:hidden}
+  #ps07-stage{position:fixed;inset:0;background:var(--ps07-bg)}
+  #ps07-c{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .cap{position:fixed;left:8px;bottom:7px;font:600 10px/1 ui-monospace,Menlo,monospace;color:var(--ps07-cap);opacity:var(--ps07-cap-o);letter-spacing:.08em;text-transform:uppercase;user-select:none}
+  @media (prefers-reduced-motion:reduce){*{animation-duration:.001ms!important;animation-iteration-count:1!important}}
+</style>
+<script type="application/json" id="forever-agent-meta">
+{
+ "file": "infinite/psychedelic/07-paisley-drift.html",
+ "title": "Paisley Drift",
+ "description": "30 psychedelic paisley teardrops drift and morph across a near-black field in green, sage, and gold using additive blending and a trail-wash smear effect.",
+ "useWhen": "Ambient psychedelic backgrounds, music/festival branding, hero sections needing organic, hypnotic motion without user interaction.",
+ "avoidWhen": "Contexts needing legible text overlays — the bright additive blending competes strongly. Low-end devices running many simultaneous canvas tiles.",
+ "agentPrompt": "Change N to 20, replace PAL with warm-only colors ['#ff6600','#ffaa00','#ff3300','#ffcc00'], and slow drift by changing time*0.06 to time*0.03 in drawAgent. Theme: dark tokens live in :root, the light variant in :root[data-theme=\"light\"]; ?theme=light or a {type:'forever:theme'} postMessage switches at runtime.",
+ "editableAreas": [
+  "agent count (N=30)",
+  "color palette (PAL array)",
+  "drift speed multipliers (time*0.06 / time*0.05)",
+  "paisley scale (MIN*0.085*scl)",
+  "trail wash opacity (rgba(10,6,18,0.16))",
+  "theme tokens (:root dark defaults + [data-theme=light] overrides)"
+ ],
+ "preserveElements": [
+  "visibilitychange pause/resume",
+  "reduced-motion static fallback (drawOneFrame)",
+  "globalCompositeOperation 'lighter' additive blend",
+  "IIFE wrapper",
+  "theme hook (?theme= bootstrap + forever:theme message listener + theme tokens)"
+ ],
+ "knownLimitations": [
+  "Background color hardcoded in both CSS and canvas fill — must change in two places",
+  "No pointer interactivity — purely passive",
+  "Additive blending can wash to white if N is increased significantly"
+ ],
+ "tier": "curated",
+ "labels": [
+  "accessible",
+  "mobile-ready",
+  "copy-paste-safe",
+  "minimal-deps",
+  "light-ready"
+ ],
+ "tags": [
+  "paisley",
+  "psychedelic",
+  "canvas",
+  "generative",
+  "ambient",
+  "lava-lamp",
+  "additive-blend"
+ ]
+}
+</script>
+</head>
+<body>
+<div id="ps07-stage" role="img" aria-label="Slowly drifting psychedelic paisley forms morphing across a near-black field in swirling green, sage and gold.">
+  <canvas id="ps07-c"></canvas>
+</div>
+<div class="cap">Paisley Drift</div>
+<script>
+(function(){
+  var reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  var root = document.documentElement;
+  var cv = document.getElementById('ps07-c');
+  var ctx = cv.getContext('2d');
+  var W=0,H=0,DPR=1,MIN=0,running=true,raf=0,t0=0;
+
+  // Fillmore-poster palette around #7ABE37 — filled from --ps07-p1..p8 by syncTheme
+  var PAL = ['#7ABE37','#4E8020','#B4C2A8','#D9BE87','#ffd23d','#ffa03d','#94A187','#C09C59'];
+  var BG='#0a0612', WASH='rgba(10,6,18,0.16)', SEED='#0a0612', BLEND='lighter';
+  function syncTheme(){                 // every colour the loop draws with, re-read per switch
+    var cs=getComputedStyle(root), g=function(n){return cs.getPropertyValue(n).trim();};
+    for(var i=0;i<8;i++) PAL[i]=g('--ps07-p'+(i+1));
+    BG=g('--ps07-bg'); WASH=g('--ps07-wash'); SEED=g('--ps07-seed'); BLEND=g('--ps07-blend');
+    if(reduce) drawOneFrame();
+  }
+  addEventListener('message',function(e){ var d=e.data; if(d&&d.type==='forever:theme'&&(d.theme==='light'||d.theme==='dark')){
+    root.setAttribute('data-theme',d.theme); syncTheme(); }});
+  var N = 30;            // paisley agents (cap << 110)
+  var seed = new Float32Array(N*6); // phx,phy,phr,phm,scl,hue
+  for(var i=0;i<N;i++){
+    seed[i*6]   = Math.random()*6.283;        // drift phase x
+    seed[i*6+1] = Math.random()*6.283;        // drift phase y
+    seed[i*6+2] = Math.random()*6.283;        // rotation phase
+    seed[i*6+3] = Math.random()*6.283;        // morph phase
+    seed[i*6+4] = 0.55 + Math.random()*0.95;  // scale
+    seed[i*6+5] = i % PAL.length;             // colour index
+  }
+
+  function size(){
+    DPR = Math.min(2, window.devicePixelRatio||1);
+    W = cv.clientWidth; H = cv.clientHeight;
+    MIN = Math.min(W,H);
+    cv.width = Math.max(1,(W*DPR)|0);
+    cv.height= Math.max(1,(H*DPR)|0);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+  }
+
+  // Trace one paisley teardrop: bulbous base curling to a hooked point.
+  // unit shape, drawn in local space; m in 0..1 fattens the curl (morph).
+  function paisleyPath(s, m){
+    var bulb = s*0.62;
+    var curl = s*(1.05 + m*0.35);
+    ctx.beginPath();
+    ctx.moveTo(0, bulb);
+    // outer swell up the right side
+    ctx.bezierCurveTo(bulb*1.55, bulb*0.95, bulb*1.35, -bulb*0.55, bulb*0.35, -bulb*1.15);
+    // tapering hook toward the point, curling left
+    ctx.bezierCurveTo(-bulb*0.2, -curl*1.0, -bulb*0.95, -curl*0.78 + s*(0.18-m*0.22), -bulb*0.62, -bulb*0.78);
+    // inner wall back down to base, hollow following the curl
+    ctx.bezierCurveTo(-bulb*0.42, -bulb*0.42, -bulb*0.86, bulb*0.4, 0, bulb);
+    ctx.closePath();
+  }
+
+  function drawAgent(i, time){
+    var b = i*6;
+    var dx = Math.sin(time*0.06 + seed[b])   * MIN*0.30;
+    var dy = Math.cos(time*0.05 + seed[b+1]) * MIN*0.30;
+    // gentle swirl bias so motion feels like a slow vortex
+    var sw = time*0.018;
+    var px = W*0.5 + Math.cos(sw + seed[b+2])*MIN*0.06 + dx;
+    var py = H*0.5 + Math.sin(sw + seed[b+2])*MIN*0.06 + dy;
+    var rot = seed[b+2] + time*0.04 + Math.sin(time*0.03 + seed[b+1])*0.5;
+    var m   = 0.5 + 0.5*Math.sin(time*0.07 + seed[b+3]);   // 0..1 morph
+    var scl = seed[b+4] * (1 + 0.10*Math.sin(time*0.05 + seed[b]));
+    var s   = MIN*0.085*scl;
+    var ci  = seed[b+5]|0;
+    var col = PAL[ci];
+    var col2= PAL[(ci+2)%PAL.length];
+
+    ctx.save();
+    ctx.translate(px,py);
+    ctx.rotate(rot);
+    ctx.globalAlpha = 0.82;
+
+    // body
+    paisleyPath(s, m);
+    ctx.fillStyle = col;
+    ctx.fill();
+
+    // inner hollow outline (complementary), no blur — flat strokes only
+    ctx.globalAlpha = 0.9;
+    paisleyPath(s*0.62, m);
+    ctx.lineWidth = Math.max(1, s*0.06);
+    ctx.strokeStyle = col2;
+    ctx.stroke();
+
+    // seed dot row tracing the curl — classic paisley detail
+    ctx.fillStyle = SEED;
+    var k, ang, rr;
+    for(k=0;k<5;k++){
+      ang = -1.05 + k*0.42;
+      rr  = s*(0.30 + k*0.052);
+      ctx.beginPath();
+      ctx.arc(Math.cos(ang)*rr*0.55, -Math.abs(Math.sin(ang))*rr - s*0.12, Math.max(1,s*0.05), 0, 6.283);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function frame(now){
+    if(!running) return;
+    var time = (now - t0)/1000;
+    // trail wash instead of clear — liquid lava-lamp smear, stays cheap
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = WASH;
+    ctx.fillRect(0,0,W,H);
+    ctx.globalCompositeOperation = BLEND;
+    for(var i=0;i<N;i++) drawAgent(i, time);
+    ctx.globalCompositeOperation = 'source-over';
+    raf = requestAnimationFrame(frame);
+  }
+
+  function drawOneFrame(){
+    ctx.fillStyle = BG;
+    ctx.fillRect(0,0,W,H);
+    ctx.globalCompositeOperation = BLEND;
+    for(var i=0;i<N;i++) drawAgent(i, 8.0); // a composed, settled instant
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  function start(){
+    size(); syncTheme();
+    if(reduce){ drawOneFrame(); return; }
+    ctx.fillStyle = BG;
+    ctx.fillRect(0,0,W,H);
+    t0 = performance.now();
+    running = true;
+    raf = requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', function(){
+    var was = running;
+    size();
+    if(reduce){ drawOneFrame(); }
+    else if(!was){ /* stay paused */ }
+  });
+
+  document.addEventListener('visibilitychange', function(){
+    if(reduce) return;
+    if(document.hidden){ running=false; if(raf) cancelAnimationFrame(raf); }
+    else if(!running){ running=true; t0 = performance.now() - 8000; raf=requestAnimationFrame(frame); }
+  });
+
+  start();
+})();
+</script>
+</body>
+</html>

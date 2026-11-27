@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="description" content="Vertical black-and-white stripes undulate into a woven fabric ripple with detuned moire interference and a central bulge.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wave Columns</title>
+<script>
+/* theme hook: the canvas loads the tile with ?theme=light|dark (or stamps data-theme on <html>).
+   Runs before first paint — no dark flash. Standalone default stays dark. */
+(function(){var t=new URLSearchParams(location.search).get('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);})();
+</script>
+<style>
+  /* theme tokens — dark values are the defaults; light inverts the stripe pair
+     (ink columns on paper). The g-* numbers are the shaded-stripe grey ramp the
+     JS builds its rgb() fill from: base +/- amp, clamped to lo..hi. */
+  :root{
+    --op04-bg:#0a0a0a; --op04-col-b:#0c0c0c;
+    --op04-g-base:210; --op04-g-amp:45; --op04-g-lo:150; --op04-g-hi:255;
+    --op04-seam:rgba(255,255,255,0.06); --op04-cap:#fff; --op04-cap-o:.42;
+  }
+  :root[data-theme="light"]{
+    --op04-bg:#f4f4f2; --op04-col-b:#efefec;
+    --op04-g-base:40; --op04-g-amp:34; --op04-g-lo:6; --op04-g-hi:96;
+    --op04-seam:rgba(20,20,20,0.10); --op04-cap:#141414; --op04-cap-o:.55;
+  }
+  html,body{margin:0;height:100%;background:var(--op04-bg);overflow:hidden}
+  #op04-stage{position:fixed;inset:0;background:var(--op04-bg)}
+  #op04-c{display:block;width:100%;height:100%}
+  .cap{position:fixed;left:8px;bottom:7px;font:600 10px/1 ui-monospace,Menlo,monospace;color:var(--op04-cap);opacity:var(--op04-cap-o);letter-spacing:.08em;text-transform:uppercase;user-select:none}
+  @media (prefers-reduced-motion:reduce){*{animation-duration:.001ms!important;animation-iteration-count:1!important}}
+</style>
+<script type="application/json" id="forever-agent-meta">
+{
+ "file": "infinite/op-art/04-wave-columns.html",
+ "title": "Wave Columns",
+ "description": "Vertical B&W stripe columns undulate via detuned sine waves, creating a woven fabric ripple with a central bulge illusion and moire interference.",
+ "useWhen": "Dark ambient backgrounds, op-art/generative art showcases, loading screens needing hypnotic looping motion.",
+ "avoidWhen": "Light-background UIs (background hardcoded near-black). Contexts where motion competes with legible text overlays.",
+ "agentPrompt": "Change column count to 36 by setting COLS=36, set ampBase to colW*2.2 for wider sway, and shift the white column fill to a warm ivory rgb(255,245,210). Theme: dark tokens live in :root, the light variant in :root[data-theme=\"light\"]; ?theme=light or a {type:'forever:theme'} postMessage switches at runtime.",
+ "editableAreas": [
+  "column count (COLS, dynamically clamped 28–60)",
+  "sway amplitude (ampBase = colW*1.65)",
+  "wave numbers k1=0.16 / k2=0.205 (detune for moire density)",
+  "phase speed multipliers (0.00042 / 0.00031)",
+  "white column brightness range (g = 210±45)",
+  "theme tokens (:root dark defaults + [data-theme=light] overrides)"
+ ],
+ "preserveElements": [
+  "DPR-aware canvas sizing and ctx.setTransform",
+  "visibilitychange pause/start loop",
+  "reduced-motion guard (drawOneFrame on reduce)",
+  "IIFE wrapper",
+  "theme hook (?theme= bootstrap + forever:theme message listener + theme tokens)"
+ ],
+ "knownLimitations": [
+  "Background color hardcoded to near-black (#0a0a0a) in both CSS and canvas clear — must change in both places",
+  "Column count scales with viewport width; very narrow viewports collapse to 28 columns which may read differently"
+ ],
+ "tier": "curated",
+ "labels": [
+  "agent-ready",
+  "easy-to-modify",
+  "mobile-ready",
+  "accessible",
+  "copy-paste-safe",
+  "minimal-deps",
+  "light-ready"
+ ],
+ "tags": [
+  "op-art",
+  "stripes",
+  "moire",
+  "canvas",
+  "wave",
+  "generative",
+  "black-and-white"
+ ]
+}
+</script>
+</head>
+<body>
+  <div id="op04-stage" role="img" aria-label="Op art: vertical black-and-white stripes undulating into a woven fabric ripple, with subtle moire interference.">
+    <canvas id="op04-c"></canvas>
+  </div>
+  <div class="cap">Wave Columns</div>
+<script>
+(function(){
+  "use strict";
+  var stage=document.getElementById("op04-stage");
+  var cv=document.getElementById("op04-c");
+  var ctx=cv.getContext("2d");
+  var reduce=matchMedia("(prefers-reduced-motion:reduce)").matches;
+  var root=document.documentElement;
+
+  // colours the canvas draws with — read once from the tokens, once per switch
+  var C={bg:"#0a0a0a",colB:"#0c0c0c",gBase:210,gAmp:45,gLo:150,gHi:255,seam:"rgba(255,255,255,0.06)"};
+  function syncTheme(){
+    var cs=getComputedStyle(root);
+    C.bg=cs.getPropertyValue("--op04-bg").trim();
+    C.colB=cs.getPropertyValue("--op04-col-b").trim();
+    C.gBase=parseFloat(cs.getPropertyValue("--op04-g-base"))||210;
+    C.gAmp=parseFloat(cs.getPropertyValue("--op04-g-amp"))||45;
+    C.gLo=parseFloat(cs.getPropertyValue("--op04-g-lo"))||0;
+    C.gHi=parseFloat(cs.getPropertyValue("--op04-g-hi"))||255;
+    C.seam=cs.getPropertyValue("--op04-seam").trim();
+    if(reduce&&W)drawOneFrame();   // static fallback must repaint on a live switch
+  }
+  addEventListener("message",function(e){
+    var d=e.data;
+    if(d&&d.type==="forever:theme"&&(d.theme==="light"||d.theme==="dark")){
+      root.setAttribute("data-theme",d.theme); syncTheme();
+    }
+  });
+
+  // sizing (cached; recomputed only on resize)
+  var W=0,H=0,DPR=1;
+  // column geometry, cached on resize
+  var COLS=46;            // number of vertical stripe columns (<=110)
+  var colW=0;             // logical width per column
+  var cx=0,cy=0;          // center
+  function resize(){
+    DPR=Math.min(2,window.devicePixelRatio||1);
+    W=stage.clientWidth; H=stage.clientHeight;
+    cv.width=Math.max(1,Math.round(W*DPR));
+    cv.height=Math.max(1,Math.round(H*DPR));
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    // scale column count to width so density reads from 180 to 640px
+    COLS = Math.max(28, Math.min(60, Math.round(W/12)));
+    colW = W/COLS;
+    cx=W/2; cy=H/2;
+    if(reduce) drawOneFrame();
+  }
+  window.addEventListener("resize",resize);
+
+  // The piece: each vertical column is drawn as a stack of short horizontal
+  // segments whose horizontal offset follows a traveling sine wave. Pairing
+  // a slow primary wave with a slightly detuned secondary wave produces a
+  // moire ripple that reads as woven fabric. Fill alternates B/W per column.
+  var TWO=Math.PI*2;
+  var ROWS=64; // vertical samples per column (sane, fixed)
+
+  function paint(t){
+    ctx.fillStyle=C.bg;
+    ctx.fillRect(0,0,W,H);
+
+    var rowH=H/ROWS;
+    var ampBase=colW*1.65;            // sway amplitude in px
+    var k1=0.16, k2=0.205;            // vertical wave numbers (detuned -> moire)
+    var sp1=t*0.00042, sp2=t*0.00031; // slow phase speeds (seizure-safe)
+    var depth=Math.min(W,H)*0.5;      // radial falloff -> illusory bulge
+
+    for(var i=0;i<COLS;i++){
+      var x0=i*colW;
+      // per-column phase fans the wave across the width
+      var ph=i*0.30;
+      // white on even columns, near-black on odd -> high-contrast stripes
+      var white=(i&1)===0;
+      ctx.beginPath();
+      // build the left edge top->bottom, then right edge bottom->top
+      for(var r=0;r<=ROWS;r++){
+        var y=r*rowH;
+        // radial weight: columns bulge toward center -> depth illusion
+        var dx=(x0-cx)/cx;
+        var dy=(y-cy)/cy;
+        var rad=1-Math.min(1,(dx*dx+dy*dy)*0.55);
+        var amp=ampBase*(0.35+0.65*rad);
+        var w1=Math.sin(r*k1+ph+sp1);
+        var w2=Math.sin(r*k2-ph*0.7+sp2);
+        var off=amp*(0.62*w1+0.42*w2);
+        // column squeezes/expands subtly with the wave -> woven look
+        var sq=colW*0.5*(0.78+0.22*w1);
+        var xc=x0+colW*0.5+off;
+        if(r===0) ctx.moveTo(xc-sq,y);
+        else ctx.lineTo(xc-sq,y);
+      }
+      for(var r2=ROWS;r2>=0;r2--){
+        var y2=r2*rowH;
+        var dx2=(x0-cx)/cx;
+        var dy2=(y2-cy)/cy;
+        var rad2=1-Math.min(1,(dx2*dx2+dy2*dy2)*0.55);
+        var amp2=ampBase*(0.35+0.65*rad2);
+        var w1b=Math.sin(r2*k1+ph+sp1);
+        var w2b=Math.sin(r2*k2-ph*0.7+sp2);
+        var off2=amp2*(0.62*w1b+0.42*w2b);
+        var sq2=colW*0.5*(0.78+0.22*w1b);
+        var xc2=x0+colW*0.5+off2;
+        ctx.lineTo(xc2+sq2,y2);
+      }
+      ctx.closePath();
+      if(white){
+        // brightness shaded by sway -> shimmer without per-frame filters
+        var sh=Math.sin(i*0.30+sp1*1.0);
+        var g=Math.round(C.gBase+sh*C.gAmp); if(g>C.gHi)g=C.gHi; if(g<C.gLo)g=C.gLo;
+        ctx.fillStyle="rgb("+g+","+g+","+g+")";
+      } else {
+        ctx.fillStyle=C.colB;
+      }
+      ctx.fill();
+    }
+
+    // single static accent: a thin centerline seam that anchors the ripple
+    ctx.fillStyle=C.seam;
+    ctx.fillRect(0,cy-1,W,2);
+  }
+
+  function drawOneFrame(){ paint(2600); }
+
+  // one rAF loop, paused on hidden
+  var running=false, rafId=0, t0=0;
+  function frame(ts){
+    if(!running) return;
+    if(!t0) t0=ts;
+    paint(ts-t0);
+    rafId=requestAnimationFrame(frame);
+  }
+  function start(){ if(running)return; running=true; t0=0; rafId=requestAnimationFrame(frame); }
+  function stop(){ running=false; if(rafId)cancelAnimationFrame(rafId); rafId=0; }
+
+  document.addEventListener("visibilitychange",function(){
+    if(reduce) return;
+    if(document.hidden) stop(); else start();
+  });
+
+  syncTheme();
+  resize();
+  if(reduce){ drawOneFrame(); }
+  else { start(); }
+})();
+</script>
+</body>
+</html>

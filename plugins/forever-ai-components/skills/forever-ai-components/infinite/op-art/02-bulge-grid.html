@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="description" content="A white-on-black square grid warps outward as an invisible sphere bulges through the surface with faint moire shimmer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bulge Grid</title>
+<script>
+/* theme hook: the canvas loads the tile with ?theme=light|dark (or stamps data-theme on <html>).
+   Runs before first paint — no dark flash. Standalone default stays dark. */
+(function(){var t=new URLSearchParams(location.search).get('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);})();
+</script>
+<style>
+  /* theme tokens — dark values are the defaults; the light re-theme is the
+     classic op-art inversion: black ink grid on white paper. */
+  :root{ --op02-bg:#0a0a0a; --op02-ink:#fff; --op02-cap:#fff; --op02-cap-o:.42; }
+  :root[data-theme="light"]{ --op02-bg:#f4f4f2; --op02-ink:#141414; --op02-cap:#141414; --op02-cap-o:.55; }
+  html,body{margin:0;height:100%;background:var(--op02-bg)}
+  #op02-stage{position:fixed;inset:0;background:var(--op02-bg);overflow:hidden}
+  #op02-c{display:block;width:100%;height:100%}
+  .cap{position:fixed;left:8px;bottom:7px;font:600 10px/1 ui-monospace,Menlo,monospace;color:var(--op02-cap);opacity:var(--op02-cap-o);letter-spacing:.08em;text-transform:uppercase;user-select:none}
+  @media (prefers-reduced-motion:reduce){*{animation-duration:.001ms!important;animation-iteration-count:1!important}}
+</style>
+<script type="application/json" id="forever-agent-meta">
+{
+ "file": "infinite/op-art/02-bulge-grid.html",
+ "title": "Bulge Grid",
+ "description": "A 22x22 white line grid on black warps radially outward as an invisible lens drifts on a slow lissajous path; a faint offset twin grid creates moire shimmer.",
+ "useWhen": "Op-art hero backgrounds, creative portfolios, generative art showcases, or any context wanting ambient perceptual illusion without user interaction.",
+ "avoidWhen": "Content-heavy layouts where grid motion competes with text, or light-background UIs (background hardcoded dark near-black).",
+ "agentPrompt": "Change grid resolution to N=30 for a denser weave, reduce bulge radius to Math.min(W,H)*0.22, and tint lines to a warm amber (#ffb347) instead of white. Theme: dark tokens live in :root, the light variant in :root[data-theme=\"light\"]; ?theme=light or a {type:'forever:theme'} postMessage switches at runtime.",
+ "editableAreas": [
+  "grid density (N=22)",
+  "bulge radius (R = min*0.34)",
+  "lens drift amplitude (min*0.10)",
+  "bulge breathe speed (t*0.9)",
+  "moire offset translate (0.9, 0.9)",
+  "line color (#fff)",
+  "theme tokens (:root dark defaults + [data-theme=light] overrides)"
+ ],
+ "preserveElements": [
+  "DPR-aware canvas sizing",
+  "visibilitychange pause/resume",
+  "prefers-reduced-motion single-frame fallback",
+  "IIFE wrapper",
+  "theme hook (?theme= bootstrap + forever:theme message listener + theme tokens)"
+ ],
+ "knownLimitations": [
+  "Grid warps only within the circular lens region — outside is always a flat regular grid",
+  "Moire effect is subtle and may not be visible on low-contrast displays"
+ ],
+ "tier": "curated",
+ "labels": [
+  "agent-ready",
+  "easy-to-modify",
+  "mobile-ready",
+  "accessible",
+  "copy-paste-safe",
+  "minimal-deps",
+  "light-ready"
+ ],
+ "tags": [
+  "op-art",
+  "grid",
+  "distortion",
+  "moire",
+  "canvas",
+  "lissajous",
+  "generative"
+ ]
+}
+</script>
+</head>
+<body>
+  <div id="op02-stage" role="img" aria-label="An op-art square grid of white lines on black, warping outward as if an invisible sphere pushes through the surface, with subtle moire shimmer.">
+    <canvas id="op02-c"></canvas>
+  </div>
+  <div class="cap">Bulge Grid</div>
+
+<script>
+(function(){
+  "use strict";
+  var stage=document.getElementById('op02-stage');
+  var cv=document.getElementById('op02-c');
+  var ctx=cv.getContext('2d');
+  var reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  var root=document.documentElement;
+
+  // colours the canvas draws with — read once from the tokens, once per switch
+  var C={bg:'#0a0a0a',ink:'#fff'};
+  function syncTheme(){
+    var cs=getComputedStyle(root);
+    C.bg=cs.getPropertyValue('--op02-bg').trim();
+    C.ink=cs.getPropertyValue('--op02-ink').trim();
+    if(reduce&&W)frame(2.4,0.9);   // static fallback must repaint on a live switch
+  }
+  addEventListener('message',function(e){
+    var d=e.data;
+    if(d&&d.type==='forever:theme'&&(d.theme==='light'||d.theme==='dark')){
+      root.setAttribute('data-theme',d.theme); syncTheme();
+    }
+  });
+
+  var W=0,H=0,DPR=1,cx=0,cy=0,R=0;
+  // grid resolution: lines per axis (cells). Kept modest.
+  var N=22;                 // intersections per axis
+  var px=new Float32Array((N+1)*(N+1)); // warped x
+  var py=new Float32Array((N+1)*(N+1)); // warped y
+  var idx=function(i,j){return j*(N+1)+i;};
+
+  function size(){
+    DPR=Math.min(2,window.devicePixelRatio||1);
+    W=stage.clientWidth; H=stage.clientHeight;
+    cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    cx=W/2; cy=H/2;
+    R=Math.min(W,H)*0.34;     // bulge radius
+  }
+
+  // Build warped grid into px/py given phase t and bulge strength b.
+  // Each base node displaces radially outward by a smooth lens function.
+  function build(t,b){
+    var min=Math.min(W,H), span=min*0.92;
+    var ox=cx-span/2, oy=cy-span/2, step=span/N;
+    // sphere center drifts slowly on a small lissajous so the bulge "moves through"
+    var scx=cx+Math.cos(t*0.6)*min*0.10;
+    var scy=cy+Math.sin(t*0.47)*min*0.10;
+    var R2=R*R;
+    for(var j=0;j<=N;j++){
+      for(var i=0;i<=N;i++){
+        var bx=ox+i*step, by=oy+j*step;
+        var dx=bx-scx, dy=by-scy;
+        var d2=dx*dx+dy*dy;
+        var k=idx(i,j);
+        if(d2<R2){
+          var d=Math.sqrt(d2);
+          // dome height -> apparent magnification; cosine falloff (smooth, seizure-safe)
+          var f=Math.cos((d/R)*Math.PI*0.5);   // 1 at center -> 0 at rim
+          var mag=1+b*f*f*1.35;                // radial magnification
+          // breathing shimmer for moire (tiny)
+          var sh=1+0.012*Math.sin(d*0.06 - t*2.0);
+          px[k]=scx+dx*mag*sh;
+          py[k]=scy+dy*mag*sh;
+        }else{
+          px[k]=bx; py[k]=by;
+        }
+      }
+    }
+  }
+
+  function strokeGrid(){
+    ctx.lineWidth=1;
+    ctx.strokeStyle=C.ink;
+    // horizontal lines (rows)
+    var i,j,k;
+    ctx.beginPath();
+    for(j=0;j<=N;j++){
+      k=idx(0,j);
+      ctx.moveTo(px[k],py[k]);
+      for(i=1;i<=N;i++){k=idx(i,j);ctx.lineTo(px[k],py[k]);}
+    }
+    // vertical lines (cols)
+    for(i=0;i<=N;i++){
+      k=idx(i,0);
+      ctx.moveTo(px[k],py[k]);
+      for(j=1;j<=N;j++){k=idx(i,j);ctx.lineTo(px[k],py[k]);}
+    }
+    ctx.stroke();
+  }
+
+  function frame(t,b){
+    ctx.fillStyle=C.bg;
+    ctx.fillRect(0,0,W,H);
+    build(t,b);
+    // back grid (offset twin) creates moire interference — faint
+    ctx.globalAlpha=0.28;
+    ctx.save();
+    ctx.translate(0.9,0.9);
+    strokeGrid();
+    ctx.restore();
+    // main grid
+    ctx.globalAlpha=0.82;
+    strokeGrid();
+    // bright rim ring at the lens edge (static-feeling, drawn each frame, no filter)
+    ctx.globalAlpha=0.5;
+    ctx.lineWidth=1.4;
+    ctx.beginPath();
+    var min=Math.min(W,H);
+    var scx=cx+Math.cos(t*0.6)*min*0.10;
+    var scy=cy+Math.sin(t*0.47)*min*0.10;
+    ctx.arc(scx,scy,R*0.985,0,Math.PI*2);
+    ctx.stroke();
+    ctx.globalAlpha=1;
+  }
+
+  var running=false,raf=0,t0=0;
+  function loop(now){
+    if(!running)return;
+    if(!t0)t0=now;
+    var t=(now-t0)/1000;
+    // bulge gently breathes between two depths — slow, never strobing
+    var b=0.55+0.45*(0.5-0.5*Math.cos(t*0.9));
+    frame(t,b);
+    raf=requestAnimationFrame(loop);
+  }
+  function start(){if(running)return;running=true;t0=0;raf=requestAnimationFrame(loop);}
+  function stop(){running=false;if(raf)cancelAnimationFrame(raf);raf=0;}
+
+  function init(){
+    size();
+    syncTheme();
+    if(reduce){frame(2.4,0.9);return;}  // one settled, dimensional frame
+    start();
+  }
+
+  var rt=0;
+  window.addEventListener('resize',function(){
+    clearTimeout(rt);
+    rt=setTimeout(function(){
+      var was=running; if(was)stop();
+      size();
+      if(reduce){frame(2.4,0.9);} else {start();}
+    },120);
+  });
+
+  document.addEventListener('visibilitychange',function(){
+    if(reduce)return;
+    if(document.hidden)stop(); else start();
+  });
+
+  init();
+})();
+</script>
+</body>
+</html>

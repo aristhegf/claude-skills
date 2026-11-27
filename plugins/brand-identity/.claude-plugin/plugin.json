@@ -1,0 +1,10 @@
+{
+  "name": "brand-identity",
+  "description": "Brand identity sets from one brief: logo, type and palette built and measured together, then a guidelines kit.",
+  "repository": "https://github.com/fatihaydost/brand-identity-skill",
+  "license": "MIT",
+  "version": "1.0.0",
+  "author": {
+    "name": "Fatih Aydost"
+  }
+}

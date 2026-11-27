@@ -1,0 +1,11 @@
+{
+  "name": "ui-ux-pro-max",
+  "description": "UI/UX Pro Max: searchable styles, palettes, font pairings and UX rules, plus design, design-system, ui-styling, brand, banner-design and slides.",
+  "repository": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+  "license": "MIT",
+  "skills": "./.claude/skills/",
+  "version": "2.15.0",
+  "author": {
+    "name": "nextlevelbuilder"
+  }
+}

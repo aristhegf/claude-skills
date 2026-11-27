@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="description" content="A halftone grid of dots swells from the center, blooming into a glowing amber flower on a deep blue field.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Halftone Bloom</title>
+<script>
+/* theme hook: the canvas loads the tile with ?theme=light|dark (or stamps data-theme on <html>).
+   Runs before first paint — no dark flash. Standalone default stays dark. */
+(function(){var t=new URLSearchParams(location.search).get('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);})();
+</script>
+<style>
+  /* theme tokens — dark values are the defaults; the light re-theme is the one
+     [data-theme="light"] block. --po07-pal is the radius-banded dot palette,
+     --po07-glow the central highlight wash. */
+  :root{
+    --po07-bg:#0d0f14; --po07-cap:#fff; --po07-cap-o:.42;
+    --po07-pal:#f0a830 #ff6f3c #e8472e #c0307a #7a2a8c #2d5fa6 #1f8a8a #f6d24b;
+    --po07-glow:246 210 75;
+  }
+  :root[data-theme="light"]{
+    /* canvas-linen ground; the same bands deepened so each dot reads as pigment */
+    --po07-bg:#f4efe3; --po07-cap:#2b2418; --po07-cap-o:.55;
+    --po07-pal:#b47a08 #cc4a12 #b32a16 #8f1f57 #5a1a68 #1f4478 #14615f #a68a10;
+    --po07-glow:212 150 32;
+  }
+  html,body{margin:0;height:100%;background:var(--po07-bg)}
+  #po07-stage{position:fixed;inset:0;background:var(--po07-bg);overflow:hidden}
+  #po07-c{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .cap{position:fixed;left:8px;bottom:7px;font:600 10px/1 ui-monospace,Menlo,monospace;color:var(--po07-cap);opacity:var(--po07-cap-o);letter-spacing:.08em;text-transform:uppercase;user-select:none}
+  @media (prefers-reduced-motion:reduce){*{animation-duration:.001ms!important;animation-iteration-count:1!important}}
+</style>
+<script type="application/json" id="forever-agent-meta">
+{
+ "file": "infinite/pointillism/07-halftone-bloom.html",
+ "title": "Halftone Bloom",
+ "description": "Colored dots bloom radially from center, optically mixing amber, magenta, and teal into a glowing flower. Slow ripple breathes through the dot grid.",
+ "useWhen": "Dark-mode hero backgrounds, loading screens, or ambient art tiles needing organic radial motion without user interaction.",
+ "avoidWhen": "Light backgrounds (hardcoded dark navy). Layouts needing legible text overlay — dot field competes with copy.",
+ "agentPrompt": "Change the palette to cool blues by replacing PAL values and slow the bloom cycle by setting PERIOD to 8000. Theme: dark tokens live in :root, the light variant in :root[data-theme=\"light\"]; ?theme=light or a {type:'forever:theme'} postMessage switches at runtime.",
+ "editableAreas": [
+  "palette (PAL array)",
+  "bloom cycle duration (PERIOD=5200)",
+  "mount offset (t0=ts-1500: bloom starts a quarter in)",
+  "dot count cap (N<110)",
+  "grid pitch divisor (minSide/9.2)",
+  "bloom radius fraction (maxR=minSide*0.46)",
+  "theme tokens (:root dark defaults + [data-theme=light] overrides)"
+ ],
+ "preserveElements": [
+  "IIFE wrapper",
+  "prefers-reduced-motion static fallback (render(1,0.0))",
+  "visibilitychange pause/resume",
+  "DPR-aware canvas sizing",
+  "theme hook (?theme= bootstrap + forever:theme message listener + theme tokens)"
+ ],
+ "knownLimitations": [
+  "Background color hardcoded in both CSS and canvas fillRect — must change in two places",
+  "Dot count capped at 110 regardless of screen size, so large viewports show coarser grid"
+ ],
+ "tier": "curated",
+ "labels": [
+  "agent-ready",
+  "easy-to-modify",
+  "mobile-ready",
+  "accessible",
+  "copy-paste-safe",
+  "minimal-deps",
+  "light-ready"
+ ],
+ "tags": [
+  "halftone",
+  "pointillism",
+  "bloom",
+  "canvas",
+  "ambient",
+  "generative",
+  "radial"
+ ]
+}
+</script>
+</head>
+<body>
+  <div id="po07-stage" role="img" aria-label="A blooming circle rendered in Pointillist halftone: a grid of colored dots that swell from the center to optically mix into a glowing amber flower on a deep blue field.">
+    <canvas id="po07-c"></canvas>
+  </div>
+  <div class="cap">Halftone Bloom</div>
+<script>
+(function(){
+  "use strict";
+  var stage=document.getElementById('po07-stage');
+  var cv=document.getElementById('po07-c');
+  var ctx=cv.getContext('2d');
+  var reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+  // Divisionist palette: warm amber core, magenta + violet shadows, cyan/teal
+  // complements. Each dot picks a hue by radius band so colors optically mix
+  // toward amber. Values live in --po07-pal; rgb[] is the parsed cache.
+  var root=document.documentElement, rgb=[], BG='#0d0f14', GS='rgba(246,210,75,';
+
+  var W=0,H=0,dpr=1,cx=0,cy=0,maxR=0,pitch=0;
+  // Halftone grid cells (capped). Built on resize.
+  var GX=[],GY=[],GR=[],GC=[],N=0; // base position, dist-from-center, color idx
+
+  function build(){
+    var cw=stage.clientWidth||300, ch=stage.clientHeight||300;
+    dpr=Math.min(2,window.devicePixelRatio||1);
+    W=Math.round(cw*dpr); H=Math.round(ch*dpr);
+    cv.width=W; cv.height=H;
+    cx=W/2; cy=H/2;
+    var minSide=Math.min(W,H);
+    maxR=minSide*0.46;
+    // pitch chosen so cell count stays <=110
+    pitch=minSide/9.2;
+    GX.length=GY.length=GR.length=GC.length=0; N=0;
+    var off=pitch*0.5;
+    var span=maxR+pitch;
+    for(var y=cy-span;y<=cy+span && N<110;y+=pitch){
+      for(var x=cx-span;x<=cx+span && N<110;x+=pitch){
+        var dx=x-cx, dy=y-cy, d=Math.sqrt(dx*dx+dy*dy);
+        if(d>span)continue;
+        GX[N]=x; GY[N]=y; GR[N]=d;
+        // color band by normalized radius: core amber -> outer cool
+        var nr=d/maxR;
+        var ci;
+        if(nr<0.18)ci=0; else if(nr<0.34)ci=7; else if(nr<0.5)ci=1;
+        else if(nr<0.64)ci=2; else if(nr<0.78)ci=3; else if(nr<0.9)ci=4;
+        else ci=(((x|0)+(y|0))&1)?5:6;
+        GC[N]=ci;
+        N++;
+      }
+    }
+    off=off; // (keep lint quiet)
+  }
+
+  function dot(x,y,r,ci,a){
+    if(r<0.35)return;
+    var c=rgb[ci];
+    ctx.fillStyle='rgba('+c[0]+','+c[1]+','+c[2]+','+a+')';
+    ctx.beginPath();
+    ctx.arc(x,y,r,0,6.283185307179586);
+    ctx.fill();
+  }
+
+  // Render one frame. p = bloom phase 0..1 (eased), breathe 0..1
+  function render(p,breathe){
+    ctx.fillStyle=BG;
+    ctx.fillRect(0,0,W,H);
+    // bloom front radius in canvas units
+    var front=p*(maxR+pitch);
+    var cellMax=pitch*0.62;
+    var twoPi=6.283185307179586;
+    for(var i=0;i<N;i++){
+      var d=GR[i];
+      // local growth: how far the bloom front has passed this cell
+      var t=(front-d)/(pitch*2.2);
+      if(t<=0){continue;}
+      if(t>1)t=1;
+      // halftone: cell darkness -> dot size. Core dots biggest, falloff outward.
+      var tone=1-(d/(maxR+pitch));      // 1 at center, 0 at edge
+      if(tone<0)tone=0;
+      // settle ripple so it reads as bloom, not fill
+      var ripple=0.85+0.15*Math.sin(d*0.05 - breathe*twoPi);
+      var r=cellMax*(0.28+0.72*tone)*t*ripple;
+      // outer petals stay smaller -> negative space, very pointillist
+      var a=0.55+0.4*t*tone;
+      if(a>0.95)a=0.95;
+      dot(GX[i],GY[i],r,GC[i],a);
+    }
+    // static central highlight as a pre-baked radial — drawn each frame but no layout/filter
+    var g=ctx.createRadialGradient(cx,cy,0,cx,cy,maxR*0.55);
+    g.addColorStop(0,GS+(0.22*p)+')');
+    g.addColorStop(1,GS+'0)');
+    ctx.fillStyle=g;
+    ctx.beginPath();ctx.arc(cx,cy,maxR*0.55,0,twoPi);ctx.fill();
+  }
+
+  function ease(t){return t<0.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;}
+
+  // JS-drawn colors read the tokens, so CSS stays the single source of truth.
+  function syncTheme(){
+    var cs=getComputedStyle(root);
+    BG=cs.getPropertyValue('--po07-bg').trim();
+    GS='rgba('+cs.getPropertyValue('--po07-glow').trim().split(/\s+/).join(',')+',';
+    rgb=cs.getPropertyValue('--po07-pal').trim().split(/\s+/).map(function(h){
+      return [parseInt(h.substr(1,2),16),parseInt(h.substr(3,2),16),parseInt(h.substr(5,2),16)];
+    });                                  // parsed palette cache — rebuilt on a flip
+    if(N&&reduce) render(1,0.0);
+  }
+  // live re-theme: the canvas broadcasts {type:'forever:theme', theme:'light'|'dark'}
+  addEventListener('message',function(e){var d=e.data;
+    if(d&&d.type==='forever:theme'&&(d.theme==='light'||d.theme==='dark')){root.setAttribute('data-theme',d.theme);syncTheme();}});
+
+  syncTheme();
+  build();
+
+  if(reduce){
+    render(1,0.0);
+    window.addEventListener('resize',function(){build();render(1,0.0);});
+    return;
+  }
+
+  var running=true, raf=0, t0=0;
+  var PERIOD=5200; // ms per bloom cycle
+
+  function loop(ts){
+    if(!running)return;
+    if(!t0)t0=ts-1500;                 // mount a quarter into the bloom: the eased start shows nothing for ~1 s
+    var el=(ts-t0)%PERIOD;
+    var cyc=(ts-t0)/PERIOD;
+    // bloom: grow 0..1 over 70% then hold/exhale
+    var ph=el/PERIOD;
+    var p;
+    if(ph<0.72){p=ease(ph/0.72);}
+    else {p=1-0.12*ease((ph-0.72)/0.28);} // gentle exhale, never collapses (no strobe)
+    var breathe=cyc%1; // slow phase for ripple, < 1Hz
+    render(p,breathe);
+    raf=requestAnimationFrame(loop);
+  }
+  raf=requestAnimationFrame(loop);
+
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden){running=false;if(raf)cancelAnimationFrame(raf);raf=0;}
+    else if(!running){running=true;t0=0;raf=requestAnimationFrame(loop);}
+  });
+
+  var rt;
+  window.addEventListener('resize',function(){
+    clearTimeout(rt);
+    rt=setTimeout(build,120);
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="description" content="Dark content-card skeleton placeholder with avatar, text rows, thumbnail and pills, swept by a denim-blue diagonal shimmer wavefront.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Skeleton Loader</title>
+<script>
+/* theme hook: the canvas loads the tile with ?theme=light|dark (or stamps data-theme on <html>).
+   Runs before first paint — no dark flash. Standalone default stays dark. */
+(function(){var t=new URLSearchParams(location.search).get('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);})();
+</script>
+<style>
+  :root{
+    --pg05-bg:#0b0d12;
+    --pg05-accent:#507E95;
+    --pg05-bone:#171a24;       /* skeleton block base */
+    --pg05-bone2:#1d2130;      /* lighter block (text rows) */
+    --pg05-edge:#222637;
+    --pg05-card1:#10131c; --pg05-card2:#0d1017;
+    --pg05-card-shadow:0 0 0 1px rgba(80,126,149,.06),0 24px 60px -28px rgba(80,126,149,.5);
+    --pg05-sheen-edge0:rgba(80,126,149,0); --pg05-sheen-edge1:rgba(80,126,149,.16);
+    --pg05-sheen-core:rgba(220,229,234,.42);
+    --pg05-pulse-tint:rgba(80,126,149,.10);
+    --pg05-cap:#fff; --pg05-cap-o:.42;
+  }
+  :root[data-theme="light"]{
+    --pg05-bg:#f2f4f8;
+    --pg05-accent:#497388;
+    --pg05-bone:#e2e5ee;
+    --pg05-bone2:#eceef4;
+    --pg05-edge:#dfe3ec;
+    --pg05-card1:#ffffff; --pg05-card2:#f5f6fa;
+    --pg05-card-shadow:0 0 0 1px rgba(73,115,136,.10),0 20px 48px -26px rgba(73,115,136,.28);
+    --pg05-sheen-edge0:rgba(73,115,136,0); --pg05-sheen-edge1:rgba(73,115,136,.22);
+    --pg05-sheen-core:rgba(255,255,255,.85);
+    --pg05-pulse-tint:rgba(73,115,136,.14);
+    --pg05-cap:#1b2130; --pg05-cap-o:.5;
+  }
+  html,body{margin:0;height:100%}
+  .pg05-stage{
+    position:fixed;inset:0;background:var(--pg05-bg);
+    display:grid;place-items:center;overflow:hidden;
+    font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  }
+  /* card holding the skeleton */
+  .pg05-card{
+    width:min(74%,420px);
+    border:1px solid var(--pg05-edge);
+    border-radius:14px;
+    background:linear-gradient(180deg,var(--pg05-card1),var(--pg05-card2));
+    padding:7.5% 7%;
+    display:grid;gap:6.2%;
+    position:relative;overflow:hidden;
+    /* STATIC glow — never repaints */
+    box-shadow:var(--pg05-card-shadow);
+  }
+  .pg05-head{display:flex;align-items:center;gap:5%}
+  .pg05-blk{position:relative;overflow:hidden;background:var(--pg05-bone);border-radius:7px}
+  .pg05-avatar{width:14%;aspect-ratio:1;border-radius:50%;flex:0 0 auto;background:var(--pg05-bone2)}
+  .pg05-hcol{flex:1;display:grid;gap:9px}
+  .pg05-line{height:11px;border-radius:5px}
+  .pg05-w70{width:70%}.pg05-w45{width:45%}.pg05-w95{width:95%}
+  .pg05-w85{width:85%}.pg05-w60{width:60%}.pg05-w35{width:35%}
+  .pg05-thumb{width:100%;aspect-ratio:16/7;border-radius:9px;background:var(--pg05-bone2)}
+  .pg05-body{display:grid;gap:11px}
+  .pg05-foot{display:flex;gap:5%;align-items:center;margin-top:2%}
+  .pg05-pill{height:26px;width:34%;border-radius:13px;background:var(--pg05-bone2)}
+  .pg05-pill.pg05-ghost{width:22%;background:var(--pg05-bone)}
+
+  /* The shimmer: ONE element, translateX only. Compositor-safe. */
+  .pg05-sheen{
+    position:absolute;inset:0;
+    pointer-events:none;
+    /* a soft diagonal band — static gradient, moved by transform */
+    background:linear-gradient(105deg,
+      transparent 38%,
+      var(--pg05-sheen-edge0) 44%,
+      var(--pg05-sheen-edge1) 50%,
+      var(--pg05-sheen-core) 50.6%,
+      var(--pg05-sheen-edge1) 51.2%,
+      transparent 60%);
+    transform:translate3d(-120%,0,0);
+    will-change:transform;
+    animation:pg05-sweep 1.7s cubic-bezier(.46,.03,.52,.96) infinite;
+  }
+  /* offset each block so the sweep reads as one wavefront crossing the card */
+  .pg05-d1 .pg05-sheen{animation-delay:.00s}
+  .pg05-d2 .pg05-sheen{animation-delay:.07s}
+  .pg05-d3 .pg05-sheen{animation-delay:.13s}
+  .pg05-d4 .pg05-sheen{animation-delay:.20s}
+  .pg05-d5 .pg05-sheen{animation-delay:.26s}
+  .pg05-d6 .pg05-sheen{animation-delay:.30s}
+
+  @keyframes pg05-sweep{
+    0%{transform:translate3d(-120%,0,0)}
+    62%,100%{transform:translate3d(120%,0,0)}
+  }
+
+  /* subtle breathing of base tone via opacity (compositor) on a tint layer */
+  .pg05-pulse{
+    position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+    background:radial-gradient(120% 140% at 50% -10%,var(--pg05-pulse-tint),transparent 60%);
+    opacity:.5;
+    animation:pg05-breathe 3.4s ease-in-out infinite;
+  }
+  @keyframes pg05-breathe{0%,100%{opacity:.34}50%{opacity:.7}}
+
+  .cap{position:fixed;left:8px;bottom:7px;font:600 10px/1 ui-monospace,Menlo,monospace;color:var(--pg05-cap);opacity:var(--pg05-cap-o);letter-spacing:.08em;text-transform:uppercase;user-select:none}
+
+  @media (prefers-reduced-motion:reduce){
+    *{animation-duration:.001ms!important;animation-iteration-count:1!important}
+    .pg05-sheen{transform:translate3d(0,0,0);opacity:.55}
+    .pg05-pulse{opacity:.5}
+  }
+</style>
+<script type="application/json" id="forever-agent-meta">
+{
+ "file": "infinite/progress-status/05-skeleton-shimmer.html",
+ "title": "Skeleton Loader",
+ "description": "Dark content-card skeleton with avatar, text rows, thumbnail, and pills swept by a staggered denim-blue diagonal shimmer and a breathing radial pulse.",
+ "useWhen": "Content loading states for cards, feeds, or dashboards where layout should be hinted before data arrives.",
+ "avoidWhen": "Contexts requiring actual progress indication (use a progress bar); light-color backgrounds without restyling CSS vars.",
+ "agentPrompt": "Change accent to taupe by setting --pg05-accent to #857C74 and updating the shimmer highlight rgba values from 220,229,234 to 133,124,116. Theme: dark tokens live in :root, the light variant in :root[data-theme=\"light\"]; ?theme=light or a {type:'forever:theme'} postMessage switches at runtime.",
+ "editableAreas": [
+  "accent color (--pg05-accent)",
+  "shimmer speed (animation-duration: 1.7s)",
+  "shimmer delay offsets (.pg05-d1 through .pg05-d6)",
+  "card background gradient",
+  "bone block colors (--pg05-bone, --pg05-bone2)",
+  "breathe pulse cycle (3.4s)",
+  "theme tokens (:root dark defaults + [data-theme=light] overrides)"
+ ],
+ "preserveElements": [
+  "IIFE wrapper with visibilitychange pause",
+  "prefers-reduced-motion guard",
+  "role=progressbar + aria-busy semantic",
+  "will-change:transform on .pg05-sheen",
+  "theme hook (?theme= bootstrap + forever:theme message listener + theme tokens)"
+ ],
+ "knownLimitations": [
+  "Light re-theme via the [data-theme=light] token block; catalog bg/accent describe the dark default",
+  "Shimmer is decorative; no real loading state wired to data"
+ ],
+ "tier": "curated",
+ "labels": [
+  "agent-ready",
+  "easy-to-modify",
+  "mobile-ready",
+  "accessible",
+  "copy-paste-safe",
+  "minimal-deps",
+  "light-ready"
+ ],
+ "tags": [
+  "skeleton",
+  "shimmer",
+  "loading",
+  "placeholder",
+  "card",
+  "ui-pattern",
+  "progress"
+ ]
+}
+</script>
+</head>
+<body>
+  <div class="pg05-stage" id="pg05-stage" role="progressbar" aria-label="Content loading, skeleton placeholder" aria-busy="true">
+    <div class="pg05-card">
+      <div class="pg05-pulse"></div>
+
+      <div class="pg05-head">
+        <div class="pg05-blk pg05-avatar pg05-d1"><div class="pg05-sheen"></div></div>
+        <div class="pg05-hcol">
+          <div class="pg05-blk pg05-line pg05-w70 pg05-d2"><div class="pg05-sheen"></div></div>
+          <div class="pg05-blk pg05-line pg05-w45 pg05-d3"><div class="pg05-sheen"></div></div>
+        </div>
+      </div>
+
+      <div class="pg05-blk pg05-thumb pg05-d3"><div class="pg05-sheen"></div></div>
+
+      <div class="pg05-body">
+        <div class="pg05-blk pg05-line pg05-w95 pg05-d4"><div class="pg05-sheen"></div></div>
+        <div class="pg05-blk pg05-line pg05-w85 pg05-d5"><div class="pg05-sheen"></div></div>
+        <div class="pg05-blk pg05-line pg05-w60 pg05-d6"><div class="pg05-sheen"></div></div>
+      </div>
+
+      <div class="pg05-foot">
+        <div class="pg05-blk pg05-pill pg05-d5"><div class="pg05-sheen"></div></div>
+        <div class="pg05-blk pg05-pill pg05-ghost pg05-d6"><div class="pg05-sheen"></div></div>
+      </div>
+    </div>
+  </div>
+  <div class="cap">Skeleton Loader</div>
+
+  <script>
+  (function(){
+    // Pause shimmer when tab hidden — pure CSS toggle, no rAF needed.
+    var stage=document.getElementById('pg05-stage');
+    if(!stage) return;
+    var sheens=stage.getElementsByClassName('pg05-sheen');
+    var pulses=stage.getElementsByClassName('pg05-pulse');
+    // live re-theme: the canvas broadcasts {type:'forever:theme', theme:'light'|'dark'}
+    addEventListener('message', function(e){
+      var d=e.data; if(d && d.type==='forever:theme' && (d.theme==='light'||d.theme==='dark')) document.documentElement.setAttribute('data-theme', d.theme);
+    });
+    function setState(s){
+      var i;
+      for(i=0;i<sheens.length;i++) sheens[i].style.animationPlayState=s;
+      for(i=0;i<pulses.length;i++) pulses[i].style.animationPlayState=s;
+    }
+    document.addEventListener('visibilitychange',function(){
+      setState(document.hidden?'paused':'running');
+    });
+  })();
+  </script>
+</body>
+</html>

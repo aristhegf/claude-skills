@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="description" content="Overlapping radial white ray bursts on black drift and warp into slow shimmering moire interference with a soft central bloom.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Interference</title>
+<script>
+/* theme hook: the canvas loads the tile with ?theme=light|dark (or stamps data-theme on <html>).
+   Runs before first paint — no dark flash. Standalone default stays dark. */
+(function(){var t=new URLSearchParams(location.search).get('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);})();
+</script>
+<style>
+  /* theme tokens — dark values are the defaults; light inverts the ground/ink pair
+     (ink rays on white paper) and swaps the additive blend for a subtractive one,
+     so crossing rays still compound where they interfere. */
+  :root{
+    --op10-bg:#0a0a0a; --op10-ink-rgb:255,255,255; --op10-blend:lighter; --op10-a:1;
+    --op10-cap:#fff; --op10-cap-o:.42;
+  }
+  :root[data-theme="light"]{
+    --op10-bg:#f4f4f2; --op10-ink-rgb:20,20,20; --op10-blend:multiply; --op10-a:1.9;
+    --op10-cap:#141414; --op10-cap-o:.55;
+  }
+  html,body{margin:0;height:100%;background:var(--op10-bg)}
+  #op10-stage{position:fixed;inset:0;background:var(--op10-bg);overflow:hidden}
+  #op10-c{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .cap{position:fixed;left:8px;bottom:7px;font:600 10px/1 ui-monospace,Menlo,monospace;color:var(--op10-cap);opacity:var(--op10-cap-o);letter-spacing:.08em;text-transform:uppercase;user-select:none}
+  @media (prefers-reduced-motion:reduce){*{animation-duration:.001ms!important;animation-iteration-count:1!important}}
+</style>
+<script type="application/json" id="forever-agent-meta">
+{
+ "file": "infinite/op-art/10-interference.html",
+ "title": "Interference",
+ "description": "Three slowly rotating radial ray bursts overlap additively on black, generating shimmering moire interference patterns with a soft central bloom.",
+ "useWhen": "Dark ambient backgrounds, generative art displays, op-art or psychedelic themed hero sections.",
+ "avoidWhen": "Light backgrounds (hardcoded dark), contexts requiring legible text overlay, or low-end devices sensitive to rAF loops.",
+ "agentPrompt": "Change SRC[0].rays to 120 and SRC[1].rays to 120 to increase interference density, then set all stroke opacity to 0.15 for stronger contrast. Theme: dark tokens live in :root, the light variant in :root[data-theme=\"light\"]; ?theme=light or a {type:'forever:theme'} postMessage switches at runtime.",
+ "editableAreas": [
+  "ray count per source (SRC[k].rays, 64–88)",
+  "spin speed per source (SRC[k].spin, 0.007–0.013)",
+  "warp amount (SRC[k].wob, 0.07–0.10)",
+  "stroke opacity (rgba alpha in ctx.strokeStyle)",
+  "bloom radius (DIAG*0.20)",
+  "source positions (SRC[k].x / SRC[k].y)",
+  "theme tokens (:root dark defaults + [data-theme=light] overrides)"
+ ],
+ "preserveElements": [
+  "globalCompositeOperation='lighter' (creates additive interference)",
+  "IIFE wrapper",
+  "visibilitychange pause",
+  "reduced-motion static fallback (drawOneFrame)",
+  "theme hook (?theme= bootstrap + forever:theme message listener + theme tokens)"
+ ],
+ "knownLimitations": [
+  "Background hardcoded to #0a0a0a — must edit CSS and fillStyle to change",
+  "No pointer/touch interactivity — purely passive",
+  "Ray count is fixed; very high values may drop frame rate on low-end devices"
+ ],
+ "tier": "curated",
+ "labels": [
+  "accessible",
+  "copy-paste-safe",
+  "minimal-deps",
+  "mobile-ready",
+  "light-ready"
+ ],
+ "tags": [
+  "op-art",
+  "moire",
+  "radial",
+  "interference",
+  "canvas",
+  "generative",
+  "ambient"
+ ]
+}
+</script>
+</head>
+<body>
+<div id="op10-stage" role="img" aria-label="Op art: overlapping radial line bursts shimmering into slow moire interference, white on black">
+  <canvas id="op10-c"></canvas>
+</div>
+<div class="cap">Interference</div>
+<script>
+(function(){
+  "use strict";
+  var stage=document.getElementById('op10-stage');
+  var cv=document.getElementById('op10-c');
+  var ctx=cv.getContext('2d');
+  var reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  var root=document.documentElement;
+
+  // colours + blend the canvas draws with — read once, and once per switch
+  var C={bg:'#0a0a0a',ink:'255,255,255',blend:'lighter',a:1};
+  function syncTheme(){
+    var cs=getComputedStyle(root);
+    C.bg=cs.getPropertyValue('--op10-bg').trim();
+    C.ink=cs.getPropertyValue('--op10-ink-rgb').trim();
+    C.blend=cs.getPropertyValue('--op10-blend').trim();
+    C.a=parseFloat(cs.getPropertyValue('--op10-a'))||1;   // ink weight: subtractive strokes need more body on paper
+    if(reduce&&W)drawOneFrame();   // static fallback must repaint on a live switch
+  }
+  addEventListener('message',function(e){
+    var d=e.data;
+    if(d&&d.type==='forever:theme'&&(d.theme==='light'||d.theme==='dark')){
+      root.setAttribute('data-theme',d.theme); syncTheme();
+    }
+  });
+
+  // Three radial burst sources. Each emits N straight rays from a center.
+  // Overlapping ray fields create moire interference where lines cross.
+  var SRC=[
+    {x:0.34,y:0.40,rays:88,rot:0,spin:0.013,wob:0.10,wph:0.0,acc:false},
+    {x:0.66,y:0.58,rays:88,rot:1.1,spin:-0.011,wob:0.10,wph:2.1,acc:false},
+    {x:0.50,y:0.50,rays:64,rot:0.5,spin:0.007,wob:0.07,wph:4.0,acc:true}
+  ];
+
+  var W=0,H=0,DPR=1,CX=0,CY=0,DIAG=0,run=true,raf=0,t=0;
+
+  function resize(){
+    var r=stage.getBoundingClientRect();
+    DPR=Math.min(2,window.devicePixelRatio||1);
+    W=Math.max(1,r.width); H=Math.max(1,r.height);
+    cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
+    cv.style.width=W+'px'; cv.style.height=H+'px';
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    CX=W*0.5; CY=H*0.5;
+    DIAG=Math.sqrt(W*W+H*H)*0.62;
+  }
+
+  function drawBurst(s,len){
+    var ox=s.x*W, oy=s.y*H;
+    var n=s.rays, base=s.rot, wob=s.wob, wph=s.wph;
+    ctx.beginPath();
+    for(var i=0;i<n;i++){
+      // even angular spacing + slow sinusoidal warp -> Riley-style bending
+      var a=(i/n)*Math.PI*2 + base;
+      var warp=Math.sin(a*3 + wph)*wob;
+      var aa=a+warp;
+      var dx=Math.cos(aa), dy=Math.sin(aa);
+      ctx.moveTo(ox,oy);
+      ctx.lineTo(ox+dx*len, oy+dy*len);
+    }
+    ctx.stroke();
+  }
+
+  function frame(now){
+    if(!run) return;
+    t=now*0.001;
+    ctx.globalCompositeOperation='source-over';
+    ctx.fillStyle=C.bg;
+    ctx.fillRect(0,0,W,H);
+
+    // overlap compounds where ray fields interfere (additive on black, subtractive on paper)
+    ctx.globalCompositeOperation=C.blend;
+    ctx.lineCap='butt';
+
+    var len=DIAG;
+    for(var k=0;k<SRC.length;k++){
+      var s=SRC[k];
+      s.rot += s.spin*0.016;          // slow, frame-rate-independent-ish creep
+      s.wph += 0.0;
+      var breathe=0.5+0.5*Math.sin(t*0.35 + k*2.0); // slow opacity breathing
+      if(s.acc){
+        ctx.strokeStyle='rgba('+C.ink+','+(0.05+0.05*breathe)*C.a+')';
+        ctx.lineWidth=0.7;
+      }else{
+        ctx.strokeStyle='rgba('+C.ink+','+(0.09+0.07*breathe)*C.a+')';
+        ctx.lineWidth=0.6;
+      }
+      // animate warp phase slowly for living moire
+      s.wph += 0.0008 + 0.0006*k;
+      drawBurst(s,len);
+    }
+
+    // central interference bloom: a static-radius soft ring drawn additively,
+    // pulsing only via opacity (no layout / no filter)
+    var pulse=0.5+0.5*Math.sin(t*0.5);
+    var rad=DIAG*0.20;
+    var g=ctx.createRadialGradient(CX,CY,0,CX,CY,rad);
+    g.addColorStop(0,'rgba('+C.ink+','+(0.10+0.06*pulse)*C.a+')');
+    g.addColorStop(0.6,'rgba('+C.ink+','+0.02*C.a+')');
+    g.addColorStop(1,'rgba('+C.ink+',0)');
+    ctx.fillStyle=g;
+    ctx.beginPath();
+    ctx.arc(CX,CY,rad,0,Math.PI*2);
+    ctx.fill();
+
+    raf=requestAnimationFrame(frame);
+  }
+
+  function drawOneFrame(){
+    ctx.globalCompositeOperation='source-over';
+    ctx.fillStyle=C.bg;
+    ctx.fillRect(0,0,W,H);
+    ctx.globalCompositeOperation=C.blend;
+    ctx.lineCap='butt';
+    for(var k=0;k<SRC.length;k++){
+      var s=SRC[k];
+      ctx.strokeStyle=s.acc?'rgba('+C.ink+','+0.07*C.a+')':'rgba('+C.ink+','+0.12*C.a+')';
+      ctx.lineWidth=s.acc?0.7:0.6;
+      drawBurst(s,DIAG);
+    }
+    var rad=DIAG*0.20;
+    var g=ctx.createRadialGradient(CX,CY,0,CX,CY,rad);
+    g.addColorStop(0,'rgba('+C.ink+','+0.13*C.a+')');
+    g.addColorStop(0.6,'rgba('+C.ink+','+0.02*C.a+')');
+    g.addColorStop(1,'rgba('+C.ink+',0)');
+    ctx.fillStyle=g;
+    ctx.beginPath();ctx.arc(CX,CY,rad,0,Math.PI*2);ctx.fill();
+  }
+
+  function start(){
+    if(reduce){ drawOneFrame(); return; }
+    run=true;
+    raf=requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize',function(){
+    resize();
+    if(reduce) drawOneFrame();
+  },{passive:true});
+
+  document.addEventListener('visibilitychange',function(){
+    if(reduce) return;
+    if(document.hidden){ run=false; cancelAnimationFrame(raf); }
+    else if(!run){ run=true; raf=requestAnimationFrame(frame); }
+  });
+
+  syncTheme();
+  resize();
+  start();
+})();
+</script>
+</body>
+</html>

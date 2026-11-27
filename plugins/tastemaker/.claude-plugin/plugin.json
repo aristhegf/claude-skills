@@ -1,0 +1,10 @@
+{
+  "name": "tastemaker",
+  "description": "Tastemaker: on-brand UI instead of generic AI output; study references, design passes, and audits of AI-looking UI.",
+  "repository": "https://github.com/codeswithroh/tastemaker",
+  "license": "MIT",
+  "version": "1.0.0",
+  "author": {
+    "name": "codeswithroh"
+  }
+}

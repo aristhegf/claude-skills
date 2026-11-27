@@ -1,0 +1,10 @@
+{
+  "name": "styleseed",
+  "description": "StyleSeed: design-system rules your agent reads before each screen, with rendered checks.",
+  "repository": "https://github.com/bitjaru/styleseed",
+  "license": "MIT",
+  "version": "5.0.0",
+  "author": {
+    "name": "bitjaru"
+  }
+}

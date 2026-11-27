@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="description" content="The Dotted Gourd — Infinitude. A self-contained, zero-dependency animated web component.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Dotted Gourd</title>
+<script>
+/* theme hook: the canvas loads the tile with ?theme=light|dark (or stamps data-theme on <html>).
+   Runs before first paint — no dark flash. Standalone default stays dark. */
+(function(){var t=new URLSearchParams(location.search).get('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);})();
+</script>
+<style>
+  /* theme tokens — dark values are the defaults (solid-dark-bg contract);
+     the light re-theme is the [data-theme="light"] block. JS reads these in syncTheme().
+     Light keeps the black dots and puts the gourd on a cream ground instead of night. */
+  :root{
+    --dot03-bg:#0a0608; --dot03-body:#ff7a18; --dot03-rib:rgba(120,40,4,0.5);
+    --dot03-dot:#160a06; --dot03-stem:#4d6b18; --dot03-cap:#ffd9b0; --dot03-cap-o:.5;
+  }
+  :root[data-theme="light"]{
+    --dot03-bg:#f8f1e6; --dot03-body:#e46100; --dot03-rib:rgba(140,52,0,0.62);
+    --dot03-cap:#3a2416; --dot03-cap-o:.6;
+  }
+  html,body{margin:0;height:100%;background:var(--dot03-bg);overflow:hidden}
+  #dot03-stage{position:fixed;inset:0;width:100%;height:100%}
+  #dot03-cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .dot03-cap{position:fixed;left:8px;bottom:7px;font:600 10px/1 ui-monospace,Menlo,monospace;color:var(--dot03-cap);opacity:var(--dot03-cap-o);letter-spacing:.08em;text-transform:uppercase;user-select:none}
+</style>
+<script type="application/json" id="forever-agent-meta">
+{
+ "file": "infinite/dot-field/03-the-dotted-gourd.html",
+ "title": "The Dotted Gourd",
+ "description": "An orange ribbed gourd rendered on canvas with 110 dark dots scaled by curvature and depth; the whole form sways gently as if in a breeze.",
+ "useWhen": "Ambient nature or harvest-themed backgrounds, seasonal landing pages, quirky generative art showcases.",
+ "avoidWhen": "Contexts requiring text overlays — the gourd occupies center canvas with no padding. Dark background is hardcoded.",
+ "agentPrompt": "Change the gourd color to deep purple (#7b2fbe) and the dot fill to #1a0030, then slow the sway by setting the sin multiplier from 0.9 to 0.4. Theme: dark tokens live in :root, the light variant in :root[data-theme=\"light\"]; ?theme=light or a {type:'forever:theme'} postMessage switches at runtime.",
+ "editableAreas": [
+  "gourd body color (#ff7a18)",
+  "dot color (#160a06)",
+  "sway speed (t*0.9)",
+  "dot count (110)",
+  "rib count (ribs=7)",
+  "body proportions (bodyH multiplier 0.62)",
+  "theme tokens (:root dark defaults + [data-theme=light] overrides)"
+ ],
+ "preserveElements": [
+  "IIFE wrapper",
+  "prefers-reduced-motion guard (REDUCED)",
+  "visibilitychange pause/resume",
+  "DPR-aware fitCanvas()",
+  "theme hook (?theme= bootstrap + forever:theme message listener + theme tokens)"
+ ],
+ "knownLimitations": [
+  "Background color hardcoded in CSS (#0a0608) — must change both CSS and canvas fillStyle to retheme",
+  "Dot positions are random on load with no seed — layout differs each page load",
+  "No interaction — purely passive display"
+ ],
+ "tier": "curated",
+ "labels": [
+  "accessible",
+  "copy-paste-safe",
+  "minimal-deps",
+  "mobile-ready",
+  "agent-ready",
+  "light-ready"
+ ],
+ "tags": [
+  "canvas",
+  "generative",
+  "dot-field",
+  "organic",
+  "gourd",
+  "ambient",
+  "loop"
+ ]
+}
+</script>
+</head>
+<body>
+<div id="dot03-stage" role="img" aria-label="A ribbed orange gourd crawling with graduated black dots, swaying slowly in a wind that is not there.">
+  <canvas id="dot03-cv"></canvas>
+</div>
+<div class="dot03-cap">The Dotted Gourd</div>
+<script>
+(function(){
+  "use strict";
+  const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const cv=document.getElementById('dot03-cv'); if(!cv) return;
+  const root=document.documentElement, C={};
+  function syncTheme(){            // every colour the canvas draws with comes from the tokens
+    const cs=getComputedStyle(root);
+    C.bg=cs.getPropertyValue('--dot03-bg').trim();
+    C.body=cs.getPropertyValue('--dot03-body').trim();
+    C.rib=cs.getPropertyValue('--dot03-rib').trim();
+    C.dot=cs.getPropertyValue('--dot03-dot').trim();
+    C.stem=cs.getPropertyValue('--dot03-stem').trim();
+  }
+  syncTheme();
+  addEventListener('message', (e)=>{   // live re-theme from the canvas
+    const d=e.data;
+    if(d && d.type==='forever:theme' && (d.theme==='light'||d.theme==='dark')){
+      root.setAttribute('data-theme', d.theme); syncTheme();
+      if(REDUCED) draw(performance.now());
+    }
+  });
+  function fitCanvas(c){
+    const dpr=Math.min(window.devicePixelRatio||1,2);
+    const r=c.getBoundingClientRect();
+    const w=Math.max(2,r.width), h=Math.max(2,r.height);
+    c.width=Math.round(w*dpr); c.height=Math.round(h*dpr);
+    const ctx=c.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
+    return {ctx,w,h,dpr};
+  }
+  let S=fitCanvas(cv), last=performance.now(), t=0;
+  const dots=[];
+  for(let i=0;i<110;i++) dots.push({u:Math.random(), v:Math.random()});
+  function bodyWidth(ty){ return Math.pow(Math.sin(ty*Math.PI),0.7); }
+  function draw(now){
+    const dt=Math.min(0.05,(now-last)/1000); last=now;
+    if(!REDUCED) t+=dt;
+    const ctx=S.ctx;
+    ctx.fillStyle=C.bg; ctx.fillRect(0,0,S.w,S.h);
+    const cx=S.w/2;
+    const sway=REDUCED?0:Math.sin(t*0.9)*0.06;
+    const bodyH=Math.min(S.h*0.62,S.w*0.62), bodyW=bodyH*1.02;
+    const topY=S.h*0.30, ribs=7;
+    ctx.save();
+    ctx.translate(cx, topY+bodyH/2); ctx.rotate(sway); ctx.translate(-cx,-(topY+bodyH/2));
+    for(let sl=0;sl<=40;sl++){
+      const ty=sl/40, hw=bodyWidth(ty)*bodyW/2, yy=topY+ty*bodyH;
+      ctx.beginPath(); ctx.fillStyle=C.body;
+      ctx.ellipse(cx,yy,hw,bodyH/40,0,0,Math.PI*2); ctx.fill();
+    }
+    ctx.strokeStyle=C.rib; ctx.lineWidth=2;
+    for(let rb=0;rb<=ribs;rb++){
+      const off=(rb/ribs-0.5)*2;
+      ctx.beginPath();
+      for(let p=0;p<=40;p++){
+        const ty2=p/40, hw2=bodyWidth(ty2)*bodyW/2;
+        const xx=cx+off*hw2, yy2=topY+ty2*bodyH;
+        if(p===0) ctx.moveTo(xx,yy2); else ctx.lineTo(xx,yy2);
+      }
+      ctx.stroke();
+    }
+    ctx.fillStyle=C.dot;
+    for(let i=0;i<dots.length;i++){
+      const d=dots[i], ty3=d.v, hw3=bodyWidth(ty3)*bodyW/2;
+      if(hw3<1) continue;
+      const px=cx+(d.u*2-1)*hw3*0.96, py=topY+ty3*bodyH;
+      const frontness=1-Math.abs(d.u-0.5)*2;
+      const rr=(1.6+frontness*5.2)*(0.4+bodyWidth(ty3)*0.8);
+      ctx.globalAlpha=0.55+frontness*0.4;
+      ctx.beginPath(); ctx.arc(px,py,rr,0,Math.PI*2); ctx.fill();
+    }
+    ctx.globalAlpha=1;
+    ctx.fillStyle=C.stem; ctx.fillRect(cx-9, topY-22, 18, 30);
+    ctx.restore();
+  }
+  let raf=0, running=false;
+  function loop(){ if(!running) return; draw(performance.now()); raf=requestAnimationFrame(loop); }
+  function start(){ if(running) return; running=true; last=performance.now(); raf=requestAnimationFrame(loop); }
+  function stop(){ running=false; if(raf) cancelAnimationFrame(raf); raf=0; }
+  S.ctx.fillStyle=C.bg; S.ctx.fillRect(0,0,S.w,S.h);
+  let _rt;
+  window.addEventListener('resize', ()=>{ clearTimeout(_rt); _rt=setTimeout(()=>{ S=fitCanvas(cv); if(REDUCED) draw(performance.now()); },150); }, {passive:true});
+  document.addEventListener('visibilitychange', ()=>{ if(REDUCED) return; if(document.hidden) stop(); else start(); });
+  if(REDUCED){ for(let i=0;i<3;i++) draw(performance.now()); }
+  else start();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "forever-ai-components",
+  "description": "604 self-contained HTML/CSS/Canvas/SVG components, searchable by role, style, mood and performance.",
+  "repository": "https://github.com/isas1/forever-ai-components",
+  "license": "MIT",
+  "version": "1.0.0",
+  "author": {
+    "name": "Mr.I"
+  }
+}

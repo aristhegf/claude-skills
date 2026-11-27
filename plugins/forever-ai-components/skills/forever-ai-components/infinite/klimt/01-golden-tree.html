@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="description" content="The Golden Tree — Gold-Leaf Ornamental Studies. A self-contained, zero-dependency animated web component.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Golden Tree</title>
+<script>
+/* theme hook: the canvas loads the tile with ?theme=light|dark (or stamps data-theme on <html>).
+   Runs before first paint — no dark flash. Standalone default stays dark. */
+(function(){var t=new URLSearchParams(location.search).get('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);})();
+</script>
+<style>
+  /* theme tokens — dark values are the defaults; the light re-theme turns gold leaf on
+     near-black into deep gold/bronze ornament on ivory. Every colour the canvas draws
+     with is read from here in syncTheme(). */
+  :root{
+    --kli01-bg:#070502; --kli01-gold:#c8a951; --kli01-hi:#e6cf86;
+    --kli01-wash:rgba(154,125,40,.14); --kli01-wash0:rgba(7,5,2,0);
+    --kli01-cap:#e6cf86; --kli01-cap-o:.46;
+  }
+  :root[data-theme="light"]{
+    --kli01-bg:#f8f3e8; --kli01-gold:#7d6520; --kli01-hi:#5f4b12;
+    --kli01-wash:rgba(157,124,36,.16); --kli01-wash0:rgba(248,243,232,0);
+    --kli01-cap:#4a3a14; --kli01-cap-o:.66;
+  }
+  html,body{margin:0;height:100%;background:var(--kli01-bg);overflow:hidden}
+  #kli01-stage{position:fixed;inset:0;width:100%;height:100%}
+  #kli01-cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .kli01-cap{position:fixed;left:8px;bottom:7px;font:600 10px/1 ui-monospace,Menlo,monospace;color:var(--kli01-cap);opacity:var(--kli01-cap-o);letter-spacing:.08em;text-transform:uppercase;user-select:none}
+</style>
+<script type="application/json" id="forever-agent-meta">
+{
+ "file": "infinite/klimt/01-golden-tree.html",
+ "title": "The Golden Tree",
+ "description": "Recursive gold fractal tree grows and breathes via a pulsing sine wave, with spiral coil tips and drifting gold flecks against a near-black background.",
+ "useWhen": "Luxury or art-themed hero backgrounds, gallery/museum digital installations, ambient dark-mode displays.",
+ "avoidWhen": "Light backgrounds (hardcoded dark canvas fill). Contexts where constant tree-growth motion competes with foreground content.",
+ "agentPrompt": "Change the branch color from gold (#c8a951) to copper (#b87333), slow the breathing cycle by setting the sin multiplier from 0.45 to 0.2, and increase fleck count from 7 to 14. Theme: dark tokens live in :root, the light variant in :root[data-theme=\"light\"]; ?theme=light or a {type:'forever:theme'} postMessage switches at runtime.",
+ "editableAreas": [
+  "branch color (GOLD='#c8a951')",
+  "highlight color (GOLD_HI='#e6cf86')",
+  "growth breath speed (t*0.45)",
+  "max tree depth (depth=6)",
+  "fleck particle count (i<7)",
+  "trunk length scale (0.46)",
+  "theme tokens (:root dark defaults + [data-theme=light] overrides)"
+ ],
+ "preserveElements": [
+  "IIFE wrapper",
+  "prefers-reduced-motion guard (REDUCED)",
+  "visibilitychange pause/resume",
+  "DPR-aware fitCanvas()",
+  "theme hook (?theme= bootstrap + forever:theme message listener + theme tokens)"
+ ],
+ "knownLimitations": [
+  "Background color hardcoded in both CSS and canvas fill — must change in two places",
+  "Recursive branch() has no explicit depth guard beyond the depth<=0 check; very large canvases may increase call depth slightly"
+ ],
+ "tier": "curated",
+ "labels": [
+  "agent-ready",
+  "easy-to-modify",
+  "mobile-ready",
+  "accessible",
+  "copy-paste-safe",
+  "minimal-deps",
+  "light-ready"
+ ],
+ "tags": [
+  "tree",
+  "generative",
+  "gold",
+  "fractal",
+  "canvas",
+  "ambient"
+ ]
+}
+</script>
+</head>
+<body>
+<div id="kli01-stage" role="img" aria-label="A gilded tree of life: logarithmic gold branches spiral outward and curl into coils against a dark ground, with gold flecks drifting from the canopy.">
+  <canvas id="kli01-cv"></canvas>
+</div>
+<div class="kli01-cap">The Golden Tree</div>
+<script>
+(function(){
+  "use strict";
+  const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const cv=document.getElementById('kli01-cv'); if(!cv) return;
+  const root=document.documentElement;
+  let GOLD, GOLD_HI, BG, WASH, WASH0;          // every drawn colour comes from the CSS tokens
+  function syncTheme(){
+    const cs=getComputedStyle(root);
+    GOLD=cs.getPropertyValue('--kli01-gold').trim();
+    GOLD_HI=cs.getPropertyValue('--kli01-hi').trim();
+    BG=cs.getPropertyValue('--kli01-bg').trim();
+    WASH=cs.getPropertyValue('--kli01-wash').trim();
+    WASH0=cs.getPropertyValue('--kli01-wash0').trim();
+  }
+  addEventListener('message',function(e){
+    const d=e.data;
+    if(d&&d.type==='forever:theme'&&(d.theme==='light'||d.theme==='dark')){
+      root.setAttribute('data-theme',d.theme); syncTheme();
+      S.ctx.clearRect(0,0,S.w,S.h); if(REDUCED) draw(performance.now());
+    }
+  });
+  syncTheme();
+  function fitCanvas(c){
+    const dpr=Math.min(window.devicePixelRatio||1,2);
+    const r=c.getBoundingClientRect();
+    const w=Math.max(2,r.width), h=Math.max(2,r.height);
+    c.width=Math.round(w*dpr); c.height=Math.round(h*dpr);
+    const ctx=c.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
+    return {ctx,w,h,dpr};
+  }
+  let S=fitCanvas(cv);
+  let t=0,last=performance.now();
+  function branch(ctx,x,y,ang,len,depth,grow,curl){
+    if(depth<=0||len<3) return;
+    const seg=10; let cx=x,cy=y,a=ang;
+    ctx.beginPath();ctx.moveTo(cx,cy);
+    for(let i=0;i<seg;i++){
+      const ll=len/seg; a+=curl*0.16;
+      cx+=Math.cos(a)*ll*Math.min(1,grow*depth);
+      cy+=Math.sin(a)*ll*Math.min(1,grow*depth);
+      ctx.lineTo(cx,cy);
+    }
+    ctx.lineWidth=Math.max(0.6,depth*0.8);
+    ctx.strokeStyle=GOLD; ctx.globalAlpha=0.35+depth*0.09; ctx.stroke();
+    if(grow*depth>0.6 && depth<4){
+      ctx.save();ctx.translate(cx,cy);ctx.beginPath();
+      let cr=2+depth*1.2, ca=a;
+      for(let k=0;k<26;k++){ ca+=0.5; cr*=1.06; ctx.lineTo(Math.cos(ca)*cr,Math.sin(ca)*cr); }
+      ctx.strokeStyle=GOLD_HI;ctx.globalAlpha=0.5;ctx.lineWidth=0.8;ctx.stroke();ctx.restore();
+    }
+    ctx.globalAlpha=1;
+    const nb=depth>3?2:1;
+    for(let i=0;i<nb;i++){
+      const da=(i?1:-1)*(0.5+0.2*Math.sin(t*0.4+depth));
+      branch(ctx,cx,cy,a+da,len*0.72,depth-1,grow,-curl*0.7);
+    }
+  }
+  function draw(now){
+    const dt=(now-last)/1000;last=now;
+    if(!REDUCED) t+=dt;
+    const ctx=S.ctx,W=S.w,H=S.h;
+    ctx.clearRect(0,0,W,H);
+    const bg=ctx.createRadialGradient(W*0.5,H*0.9,10,W*0.5,H*0.9,H*1.1);
+    bg.addColorStop(0,WASH);bg.addColorStop(1,WASH0);
+    ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+    const grow=REDUCED?0.95:(0.55+0.45*Math.sin(t*0.45));
+    branch(ctx,W*0.5,H*0.98,-Math.PI/2,Math.min(W,H)*0.46,6,grow,1);
+    ctx.fillStyle=GOLD_HI;
+    for(let i=0;i<7;i++){
+      const px=W*0.5+Math.sin(t*0.5+i*1.7)*W*0.32;
+      const py=(H*0.2 + ((t*22+i*40)%(H*0.7)));
+      ctx.globalAlpha=0.4*(1-py/H);
+      ctx.beginPath();ctx.arc(px,py,1.6,0,7);ctx.fill();
+    }
+    ctx.globalAlpha=1;
+  }
+  let raf=0, running=false;
+  function loop(){ if(!running) return; draw(performance.now()); raf=requestAnimationFrame(loop); }
+  function start(){ if(running) return; running=true; last=performance.now(); raf=requestAnimationFrame(loop); }
+  function stop(){ running=false; if(raf) cancelAnimationFrame(raf); raf=0; }
+  S.ctx.fillStyle=BG;S.ctx.fillRect(0,0,S.w,S.h);
+  let _rt;
+  window.addEventListener('resize', ()=>{ clearTimeout(_rt); _rt=setTimeout(()=>{ S=fitCanvas(cv); if(REDUCED) draw(performance.now()); },150); }, {passive:true});
+  document.addEventListener('visibilitychange', ()=>{ if(REDUCED) return; if(document.hidden) stop(); else start(); });
+  if(REDUCED){ draw(performance.now()); }
+  else start();
+})();
+</script>
+</body>
+</html>

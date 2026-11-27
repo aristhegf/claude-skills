@@ -1,0 +1,131 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="description" content="Stacked uppercase gold words uncovered by a solid gold block that sweeps in from the left, pauses, and retracts off the right with an underl">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Block Reveal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800&display=swap" rel="stylesheet">
+<script>
+/* theme hook: the canvas loads the tile with ?theme=light|dark (or stamps data-theme on <html>).
+   Runs before first paint — no dark flash. Standalone default stays dark. */
+(function(){var t=new URLSearchParams(location.search).get('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);})();
+</script>
+<style>
+/* theme tokens — dark values are the defaults (solid-dark-bg contract);
+   the light re-theme is the [data-theme="light"] block */
+:root{
+  --tte05-bg:#0a0b10; --tte05-txt:#f5d76e; --tte05-blk:#f5d76e; --tte05-rule:#f5d76e; --tte05-cap-o:.4;
+}
+:root[data-theme="light"]{
+  --tte05-bg:#f2f4f8; --tte05-txt:#866a09; --tte05-blk:#ac880c; --tte05-rule:#866a09; --tte05-cap-o:.5;
+}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:var(--tte05-bg);display:grid;place-items:center}
+.tte05-stage{position:relative;display:flex;flex-direction:column;gap:.22em;
+  font:800 clamp(34px,15vmin,90px)/.92 Archivo,system-ui,sans-serif;
+  letter-spacing:.02em;text-transform:uppercase}
+.tte05-row{position:relative;overflow:hidden}
+/* the visible (revealed) text, clipped open by the block sweep */
+.tte05-txt{display:block;color:var(--tte05-txt);
+  clip-path:inset(0 100% 0 0);
+  animation:tte05-reveal 4.6s cubic-bezier(.76,0,.24,1) infinite}
+/* the sweeping block */
+.tte05-blk{position:absolute;inset:0;background:var(--tte05-blk);transform-origin:left center;
+  clip-path:inset(0 100% 0 0);
+  animation:tte05-block 4.6s cubic-bezier(.76,0,.24,1) infinite}
+.tte05-row:nth-child(2) .tte05-txt,.tte05-row:nth-child(2) .tte05-blk{animation-delay:.16s}
+.tte05-row:nth-child(3) .tte05-txt,.tte05-row:nth-child(3) .tte05-blk{animation-delay:.32s}
+/* block: sweep in from left, pause, retract off right */
+@keyframes tte05-block{
+  0%{clip-path:inset(0 100% 0 0)}
+  18%{clip-path:inset(0 0 0 0)}
+  46%{clip-path:inset(0 0 0 0)}
+  72%{clip-path:inset(0 0 0 100%)}
+  100%{clip-path:inset(0 0 0 100%)}}
+/* text: stays hidden under block, then revealed as block retracts, then re-covered */
+@keyframes tte05-reveal{
+  0%,46%{clip-path:inset(0 100% 0 0)}
+  72%,90%{clip-path:inset(0 0 0 0)}
+  100%{clip-path:inset(0 100% 0 0)}}
+.tte05-stage::after{content:"";position:absolute;left:-6%;right:-6%;height:2px;
+  bottom:-.16em;background:var(--tte05-rule);opacity:.22;
+  transform:scaleX(0);transform-origin:left;
+  animation:tte05-rule 4.6s cubic-bezier(.76,0,.24,1) infinite}
+@keyframes tte05-rule{0%,46%{transform:scaleX(0)}72%,90%{transform:scaleX(1)}100%{transform:scaleX(0)}}
+.cap{position:fixed;left:8px;bottom:7px;font:600 10px/1 ui-monospace,Menlo,monospace;
+  color:var(--tte05-rule);opacity:var(--tte05-cap-o);letter-spacing:.08em;text-transform:uppercase;user-select:none}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important}
+  .tte05-txt{clip-path:inset(0 0 0 0)!important}
+  .tte05-blk{display:none}
+  .tte05-stage::after{transform:scaleX(1)!important}}
+</style><script type="application/json" id="forever-agent-meta">
+{
+ "file": "infinite/text-effects/05-block-reveal.html",
+ "title": "Block Reveal",
+ "description": "Gold block sweeps left-to-right over stacked uppercase words, pauses, then retracts right to reveal the text. Loops with a faint underline rule.",
+ "useWhen": "Hero headlines, brand reveals, title cards, or any context needing a cinematic text entrance on a dark background.",
+ "avoidWhen": "Light backgrounds (dark navy hardcoded). More than 3 lines — stagger timing compounds and loop pacing breaks.",
+ "agentPrompt": "Change the words to \"SHIP IT\", set gold to electric blue (#00cfff), slow the sweep to 6s by updating animation-duration on .tte05-txt, .tte05-blk, and .tte05-stage::after. Theme: dark tokens live in :root, the light variant in :root[data-theme=\"light\"]; ?theme=light or a {type:'forever:theme'} postMessage switches at runtime.",
+ "editableAreas": [
+  "word content (inner text of .tte05-txt spans)",
+  "gold color (#f5d76e — text, block, and rule)",
+  "animation duration (4.6s)",
+  "stagger delay per row (.16s increments)",
+  "font size clamp(34px,15vmin,90px)",
+  "theme tokens (:root dark defaults + [data-theme=light] overrides)"
+ ],
+ "preserveElements": [
+  "clip-path inset keyframe pairing between tte05-block and tte05-reveal (must stay in sync)",
+  "prefers-reduced-motion guard",
+  "visibilitychange pause in IIFE",
+  "theme hook (?theme= bootstrap + forever:theme message listener + theme tokens)"
+ ],
+ "knownLimitations": [
+  "Light re-theme via the [data-theme=light] token block; catalog bg/accent describe the dark default",
+  "Third row requires a new nth-child delay rule",
+  "Purely passive — no click or hover interactivity"
+ ],
+ "tier": "curated",
+ "labels": [
+  "agent-ready",
+  "easy-to-modify",
+  "mobile-ready",
+  "accessible",
+  "copy-paste-safe",
+  "minimal-deps",
+  "light-ready"
+ ],
+ "tags": [
+  "typography",
+  "text-reveal",
+  "clip-path",
+  "block-wipe",
+  "loop",
+  "kinetic-type"
+ ]
+}
+</script>
+</head><body>
+<div class="tte05-stage" id="tte05-stage" role="img" aria-label="The word BLOCK REVEAL revealed by a sweeping colored block">
+  <div class="tte05-row"><span class="tte05-txt">Block</span><span class="tte05-blk"></span></div>
+  <div class="tte05-row"><span class="tte05-txt">Reveal</span><span class="tte05-blk"></span></div>
+</div>
+<div class="cap">Block Reveal</div>
+<script>(function(){
+  var stage=document.getElementById('tte05-stage');
+  var nodes=stage.querySelectorAll('.tte05-txt,.tte05-blk');
+  function vis(){
+    var s=document.hidden?'paused':'running';
+    for(var i=0;i<nodes.length;i++)nodes[i].style.animationPlayState=s;
+    stage.style.animationPlayState=s;
+  }
+  document.addEventListener('visibilitychange',vis);vis();
+  // live re-theme: the canvas broadcasts {type:'forever:theme', theme:'light'|'dark'}
+  addEventListener('message',function(e){
+    var d=e.data;
+    if(d&&d.type==='forever:theme'&&(d.theme==='light'||d.theme==='dark')){
+      document.documentElement.setAttribute('data-theme',d.theme);
+    }
+  });
+})();</script>
+</body></html>

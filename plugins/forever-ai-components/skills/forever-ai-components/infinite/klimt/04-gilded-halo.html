@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="description" content="Gilded Halo — Gold-Leaf Ornamental Studies. A self-contained, zero-dependency animated web component.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gilded Halo</title>
+<script>
+/* theme hook: the canvas loads the tile with ?theme=light|dark (or stamps data-theme on <html>).
+   Runs before first paint — no dark flash. Standalone default stays dark. */
+(function(){var t=new URLSearchParams(location.search).get('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);})();
+</script>
+<style>
+  /* theme tokens — dark values are the defaults. The canvas paints its own trail wash, so
+     --kli04-fade inverts to ivory at the SAME .28 alpha (trail length unchanged); the halo
+     rings and leaf flecks become deep gold/bronze on ivory. */
+  :root{
+    --kli04-bg:#070502; --kli04-fade:rgba(7,5,2,0.28);
+    --kli04-gold2:#9a7d28; --kli04-hi:#e6cf86;
+    --kli04-cap:#e6cf86; --kli04-cap-o:.46;
+  }
+  :root[data-theme="light"]{
+    --kli04-bg:#f8f3e8; --kli04-fade:rgba(248,243,232,0.28);
+    --kli04-gold2:#a08033; --kli04-hi:#5f4b12;
+    --kli04-cap:#4a3a14; --kli04-cap-o:.66;
+  }
+  html,body{margin:0;height:100%;background:var(--kli04-bg);overflow:hidden}
+  #kli04-stage{position:fixed;inset:0;width:100%;height:100%;cursor:crosshair}
+  #kli04-cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .kli04-cap{position:fixed;left:8px;bottom:7px;font:600 10px/1 ui-monospace,Menlo,monospace;color:var(--kli04-cap);opacity:var(--kli04-cap-o);letter-spacing:.08em;text-transform:uppercase;user-select:none}
+</style>
+<script type="application/json" id="forever-agent-meta">
+{
+ "file": "infinite/klimt/04-gilded-halo.html",
+ "title": "Gilded Halo",
+ "description": "Concentric gold rings bloom and fade from click/pointer points while gold-leaf flecks scatter with gravity; auto-strikes keep it alive passively.",
+ "useWhen": "Dark luxury hero backgrounds, art-inspired installations, gold-leaf/Art Nouveau themed UIs needing ambient gold motion.",
+ "avoidWhen": "Light backgrounds (hardcoded dark fill). Contexts needing legible content overlaid — rings and flecks compete visually.",
+ "agentPrompt": "Change GOLD_HI to '#ffe066' and GOLD2 to '#b8960c', increase ring count per strike from 4 to 6, and slow ring expansion by reducing sp base from 54 to 36. Theme: dark tokens live in :root, the light variant in :root[data-theme=\"light\"]; ?theme=light or a {type:'forever:theme'} postMessage switches at runtime.",
+ "editableAreas": [
+  "gold colors (GOLD2, GOLD_HI)",
+  "rings per strike (loop i<4)",
+  "ring speed base (sp: 54+i*20)",
+  "fleck count (10+random*8)",
+  "auto-strike interval (1.5s)",
+  "fleck gravity (60*dt)",
+  "theme tokens (:root dark defaults + [data-theme=light] overrides)"
+ ],
+ "preserveElements": [
+  "DPR-aware fitCanvas()",
+  "visibilitychange pause/resume",
+  "prefers-reduced-motion guard + static fallback",
+  "IIFE wrapper",
+  "theme hook (?theme= bootstrap + forever:theme message listener + theme tokens)"
+ ],
+ "knownLimitations": [
+  "Background color hardcoded to #070502 — must edit CSS to change",
+  "pointermove strikes at 5% probability; heavy cursor movement can spike particle count",
+  "No aria live region for dynamic events — purely decorative role=img"
+ ],
+ "tier": "curated",
+ "labels": [
+  "agent-ready",
+  "easy-to-modify",
+  "mobile-ready",
+  "accessible",
+  "copy-paste-safe",
+  "minimal-deps",
+  "light-ready"
+ ],
+ "tags": [
+  "gold",
+  "halo",
+  "rings",
+  "particles",
+  "canvas",
+  "dark"
+ ]
+}
+</script>
+</head>
+<body>
+<div id="kli04-stage" role="img" aria-label="Concentric gold rings and a scatter of gold-leaf flecks radiate from points struck into the darkness, blooming and fading like a halo.">
+  <canvas id="kli04-cv"></canvas>
+</div>
+<div class="kli04-cap">Gilded Halo</div>
+<script>
+(function(){
+  "use strict";
+  const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const cv=document.getElementById('kli04-cv'); if(!cv) return;
+  const stage=document.getElementById('kli04-stage');
+  const root=document.documentElement;
+  let GOLD2, GOLD_HI, BG, FADE;                // every drawn colour comes from the CSS tokens
+  function syncTheme(){
+    const cs=getComputedStyle(root), g=function(n){return cs.getPropertyValue(n).trim();};
+    GOLD2=g('--kli04-gold2'); GOLD_HI=g('--kli04-hi'); BG=g('--kli04-bg'); FADE=g('--kli04-fade');
+  }
+  addEventListener('message',function(e){
+    const d=e.data;
+    if(d&&d.type==='forever:theme'&&(d.theme==='light'||d.theme==='dark')){
+      root.setAttribute('data-theme',d.theme); syncTheme();
+      S.ctx.fillStyle=BG;S.ctx.fillRect(0,0,S.w,S.h);   // the trail buffer holds the old ground
+      if(REDUCED) for(let i=0;i<40;i++) draw(performance.now());
+    }
+  });
+  syncTheme();
+  function fitCanvas(c){
+    const dpr=Math.min(window.devicePixelRatio||1,2);
+    const r=c.getBoundingClientRect();
+    const w=Math.max(2,r.width), h=Math.max(2,r.height);
+    c.width=Math.round(w*dpr); c.height=Math.round(h*dpr);
+    const ctx=c.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
+    return {ctx,w,h,dpr};
+  }
+  let S=fitCanvas(cv);
+  const rings=[], flecks=[];
+  function strike(x,y){
+    for(let i=0;i<4;i++) rings.push({x,y,r:5+i*7,t:0,sp:54+i*20,hi:i%2===0});
+    const n=10+(Math.random()*8|0);
+    for(let i=0;i<n;i++){
+      const a=Math.random()*7, s=40+Math.random()*120;
+      flecks.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,t:0,
+        sz:1.5+Math.random()*3,rot:Math.random()*7,vr:(Math.random()-.5)*6});
+    }
+  }
+  function pos(ev){const r=cv.getBoundingClientRect();const p=ev.touches?ev.touches[0]:ev;return [p.clientX-r.left,p.clientY-r.top];}
+  stage.addEventListener('pointerdown',e=>{const [x,y]=pos(e);strike(x,y);});
+  stage.addEventListener('pointermove',e=>{ if(Math.random()<0.05){const [x,y]=pos(e);strike(x,y);} });
+  let last=performance.now(),autoT=0;
+  function draw(now){
+    const dt=(now-last)/1000;last=now;autoT+=dt;
+    if(autoT>(REDUCED?2.4:1.5)){autoT=0;strike(S.w*(0.2+Math.random()*0.6),S.h*(0.2+Math.random()*0.6));}
+    const ctx=S.ctx;
+    ctx.fillStyle=FADE;ctx.fillRect(0,0,S.w,S.h);
+    for(const g of rings){
+      g.t+=dt; g.r+=g.sp*dt;
+      const a=Math.max(0,1-g.t/2.6);
+      if(a<=0){g.dead=true;continue;}
+      ctx.globalAlpha=a;ctx.strokeStyle=g.hi?GOLD_HI:GOLD2;ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(g.x,g.y,g.r,0,7);ctx.stroke();
+    }
+    for(const f of flecks){
+      f.t+=dt; f.vy+=60*dt; f.x+=f.vx*dt; f.y+=f.vy*dt; f.vx*=0.98; f.rot+=f.vr*dt;
+      const a=Math.max(0,1-f.t/2.2);
+      if(a<=0){f.dead=true;continue;}
+      ctx.save();ctx.translate(f.x,f.y);ctx.rotate(f.rot);ctx.globalAlpha=a;
+      ctx.fillStyle=GOLD_HI;ctx.fillRect(-f.sz,-f.sz*0.5,f.sz*2,f.sz);ctx.restore();
+    }
+    ctx.globalAlpha=1;
+    for(let i=rings.length-1;i>=0;i--) if(rings[i].dead) rings.splice(i,1);
+    for(let i=flecks.length-1;i>=0;i--) if(flecks[i].dead) flecks.splice(i,1);
+  }
+  let raf=0, running=false;
+  function loop(){ if(!running) return; draw(performance.now()); raf=requestAnimationFrame(loop); }
+  function start(){ if(running) return; running=true; last=performance.now(); raf=requestAnimationFrame(loop); }
+  function stop(){ running=false; if(raf) cancelAnimationFrame(raf); raf=0; }
+  S.ctx.fillStyle=BG;S.ctx.fillRect(0,0,S.w,S.h);
+  strike(S.w*0.5,S.h*0.5);
+  let _rt;
+  window.addEventListener('resize', ()=>{ clearTimeout(_rt); _rt=setTimeout(()=>{ S=fitCanvas(cv); if(REDUCED) draw(performance.now()); },150); }, {passive:true});
+  document.addEventListener('visibilitychange', ()=>{ if(REDUCED) return; if(document.hidden) stop(); else start(); });
+  if(REDUCED){ for(let i=0;i<40;i++) draw(performance.now()); }
+  else start();
+})();
+</script>
+</body>
+</html>

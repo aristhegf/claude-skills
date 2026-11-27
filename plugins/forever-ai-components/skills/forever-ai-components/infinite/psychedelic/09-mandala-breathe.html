@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="description" content="A radial petal mandala slowly breathing open and closed with counter-rotating rings in gold-teal gradients.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mandala Breathe</title>
+<script>
+/* theme hook: the canvas loads the tile with ?theme=light|dark (or stamps data-theme on <html>).
+   Runs before first paint — no dark flash. Standalone default stays dark. */
+(function(){var t=new URLSearchParams(location.search).get('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);})();
+</script>
+<style>
+  /* theme tokens — dark values are the defaults; light = deepened gold/teal poster
+     inks on cream. The SVG gradient stops are re-pointed at these tokens below, so
+     no colour is left in a stop-color / fill attribute. */
+  :root{
+    --ps09-bg:#0a0612; --ps09-stage1:#0c2226; --ps09-halo:rgba(34,174,195,.28);
+    --ps09-g1a:#ffd84d; --ps09-g1b:#22AEC3; --ps09-g1c:#C09C59;
+    --ps09-g2a:#43f5d0; --ps09-g2b:#879DA1; --ps09-g2c:#0c3540;
+    --ps09-g3a:#C09C59; --ps09-g3b:#22AEC3; --ps09-hole:#0a0612;
+    --ps09-cap:#fff; --ps09-cap-o:.42;
+  }
+  :root[data-theme="light"]{
+    --ps09-bg:#f5f3e9; --ps09-stage1:#e4efe9; --ps09-halo:rgba(15,110,126,.22);
+    --ps09-g1a:#c8961a; --ps09-g1b:#0e7080; --ps09-g1c:#8a6a20;
+    --ps09-g2a:#14a58e; --ps09-g2b:#6f8a8e; --ps09-g2c:#c3d7d3;
+    --ps09-g3a:#8a6a20; --ps09-g3b:#0e7080; --ps09-hole:#f7f5ec;
+    --ps09-cap:#242a18; --ps09-cap-o:.62;
+  }
+  html,body{margin:0;height:100%;background:var(--ps09-bg);overflow:hidden}
+  /* gradient stops live in CSS so both palettes come from the tokens */
+  #ps09-g1 stop:nth-child(1){stop-color:var(--ps09-g1a)}
+  #ps09-g1 stop:nth-child(2){stop-color:var(--ps09-g1b)}
+  #ps09-g1 stop:nth-child(3){stop-color:var(--ps09-g1c)}
+  #ps09-g2 stop:nth-child(1){stop-color:var(--ps09-g2a)}
+  #ps09-g2 stop:nth-child(2){stop-color:var(--ps09-g2b)}
+  #ps09-g2 stop:nth-child(3){stop-color:var(--ps09-g2c)}
+  #ps09-g3 stop:nth-child(1){stop-color:var(--ps09-g3a)}
+  #ps09-g3 stop:nth-child(2){stop-color:var(--ps09-g3b)}
+  #ps09-coreg circle:nth-child(2){fill:var(--ps09-hole)}
+  #ps09-stage{
+    position:fixed;inset:0;display:grid;place-items:center;
+    background:radial-gradient(120% 120% at 50% 50%,var(--ps09-stage1) 0%,var(--ps09-bg) 70%);
+  }
+  /* one petal ring rotates; CSS only feeds the rotation, JS drives the breath */
+  #ps09-svg{width:96vmin;height:96vmin;display:block;
+    /* static glow — never repaints */
+    filter:drop-shadow(0 0 18px var(--ps09-halo));}
+  .ps09-spin{transform-origin:300px 300px;animation:ps09rot 44s linear infinite}
+  .ps09-spin.r2{animation-duration:62s;animation-direction:reverse}
+  @keyframes ps09rot{to{transform:rotate(360deg)}}
+  .ps09-core{transform-origin:300px 300px;animation:ps09pulse 9s ease-in-out infinite}
+  @keyframes ps09pulse{0%,100%{transform:scale(.84);opacity:.85}50%{transform:scale(1.12);opacity:1}}
+  .cap{position:fixed;left:8px;bottom:7px;font:600 10px/1 ui-monospace,Menlo,monospace;color:var(--ps09-cap);opacity:var(--ps09-cap-o);letter-spacing:.08em;text-transform:uppercase;user-select:none}
+  @media (prefers-reduced-motion:reduce){
+    *{animation-duration:.001ms!important;animation-iteration-count:1!important}
+    .ps09-core{transform:scale(1)!important;opacity:1!important}
+  }
+</style>
+<script type="application/json" id="forever-agent-meta">
+{
+ "file": "infinite/psychedelic/09-mandala-breathe.html",
+ "title": "Mandala Breathe",
+ "description": "Radial petal mandala with two counter-rotating rings that breathe open and closed in a 9-second sine cycle; gold-teal gradients on dark background.",
+ "useWhen": "Meditative or ambient hero backgrounds, wellness/mindfulness apps, psychedelic-themed creative portfolios.",
+ "avoidWhen": "Content-heavy layouts where slow cyclic motion competes with reading. Light-background UIs — background color is hardcoded dark.",
+ "agentPrompt": "Change the outer ring petal count to 16 by editing the first buildRing call (12 → 16), and shift the gradient accent to green by updating ps09-g3 stop colors to #7aff9b and #00c94a. Theme: dark tokens live in :root, the light variant in :root[data-theme=\"light\"]; ?theme=light or a {type:'forever:theme'} postMessage switches at runtime.",
+ "editableAreas": [
+  "outer ring petal count (buildRing first arg: 12)",
+  "inner ring petal count (buildRing first arg: 8)",
+  "breath period in seconds (9s in sin divisor and CSS animation-duration)",
+  "gradient stop colors (ps09-g1, ps09-g2, ps09-g3)",
+  "petal length and width (len/wid params)",
+  "breath scale range (sOut 0.82..1.12, sMid 0.80..1.10)",
+  "theme tokens (:root dark defaults + [data-theme=light] overrides)"
+ ],
+ "preserveElements": [
+  "IIFE wrapper",
+  "visibilitychange pause/resume guard",
+  "prefers-reduced-motion static fallback",
+  "separate breath wrapper groups (bOut/bMid) that avoid fighting CSS spin transforms",
+  "theme hook (?theme= bootstrap + forever:theme message listener + theme tokens)"
+ ],
+ "knownLimitations": [
+  "Background color hardcoded to dark (#0a0612) in both CSS and radial-gradient — must edit both to change",
+  "JS writes SVG transform attributes every frame; will not composite on GPU like CSS transforms would",
+  "Breath and spin are separate layers (wrapper trick) — removing wrappers will break animation"
+ ],
+ "tier": "curated",
+ "labels": [
+  "agent-ready",
+  "easy-to-modify",
+  "mobile-ready",
+  "accessible",
+  "copy-paste-safe",
+  "minimal-deps",
+  "light-ready"
+ ],
+ "tags": [
+  "mandala",
+  "psychedelic",
+  "svg",
+  "breathing",
+  "radial",
+  "ambient",
+  "loop"
+ ]
+}
+</script>
+</head>
+<body>
+<div id="ps09-stage" role="img" aria-label="A radial psychedelic mandala slowly breathing open and closed in swirling complementary hues">
+  <svg id="ps09-svg" viewBox="0 0 600 600" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <radialGradient id="ps09-g1" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#ffd84d"/>
+        <stop offset="38%" stop-color="#22AEC3"/>
+        <stop offset="100%" stop-color="#C09C59"/>
+      </radialGradient>
+      <radialGradient id="ps09-g2" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#43f5d0"/>
+        <stop offset="60%" stop-color="#879DA1"/>
+        <stop offset="100%" stop-color="#0c3540"/>
+      </radialGradient>
+      <linearGradient id="ps09-g3" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#C09C59"/>
+        <stop offset="100%" stop-color="#22AEC3"/>
+      </linearGradient>
+    </defs>
+
+    <!-- outer breathing ring of liquid petals -->
+    <g class="ps09-spin r2" id="ps09-ring-out"></g>
+    <!-- mid breathing ring -->
+    <g class="ps09-spin" id="ps09-ring-mid"></g>
+    <!-- core -->
+    <g class="ps09-core" id="ps09-coreg">
+      <circle cx="300" cy="300" r="64" fill="url(#ps09-g1)"/>
+      <circle cx="300" cy="300" r="30" fill="#0a0612" opacity=".55"/>
+      <circle cx="300" cy="300" r="14" fill="url(#ps09-g2)"/>
+    </g>
+  </svg>
+</div>
+<div class="cap">Mandala Breathe</div>
+
+<script>
+(function(){
+  "use strict";
+  var reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  var root = document.documentElement;
+  // every colour is a CSS token on an SVG gradient stop, so the switch is just the
+  // attribute flip — nothing is cached in JS and there is no syncTheme to run.
+  addEventListener('message', function(e){ var d=e.data;
+    if(d&&d.type==='forever:theme'&&(d.theme==='light'||d.theme==='dark')) root.setAttribute('data-theme',d.theme);
+  });
+  var ringOut = document.getElementById('ps09-ring-out');
+  var ringMid = document.getElementById('ps09-ring-mid');
+  var SVGNS = 'http://www.w3.org/2000/svg';
+
+  // teardrop / lava petal path, drawn pointing up from centre at given length+width
+  function petal(len, wid){
+    var cx=300, base=300, tip=300-len, w=wid;
+    return 'M'+cx+' '+base+
+      ' C'+(cx-w)+' '+(base-len*0.35)+' '+(cx-w*0.55)+' '+(tip+len*0.18)+' '+cx+' '+tip+
+      ' C'+(cx+w*0.55)+' '+(tip+len*0.18)+' '+(cx+w)+' '+(base-len*0.35)+' '+cx+' '+base+' Z';
+  }
+
+  function buildRing(g, count, len, wid, fill, opacity){
+    var step = 360/count;
+    for(var i=0;i<count;i++){
+      var p = document.createElementNS(SVGNS,'path');
+      p.setAttribute('d', petal(len,wid));
+      p.setAttribute('fill', fill);
+      p.setAttribute('opacity', opacity);
+      p.setAttribute('transform','rotate('+(i*step)+' 300 300)');
+      g.appendChild(p);
+    }
+  }
+
+  // outer ring: 12 long petals, mid ring: 8 fatter petals (capped well under 110)
+  buildRing(ringOut, 12, 232, 46, 'url(#ps09-g3)', 0.92);
+  buildRing(ringMid, 8, 150, 70, 'url(#ps09-g2)', 0.9);
+
+  // breathing: scale both rings around centre via a wrapping transform group.
+  // We keep CSS handling spin; JS only writes a cached scale string -> compositor transform.
+  var WHO = ringOut, WHI = ringMid;
+  // create dedicated breath wrappers so spin (CSS) and breath (JS) don't fight
+  function wrap(g){
+    var w = document.createElementNS(SVGNS,'g');
+    g.parentNode.insertBefore(w, g);
+    w.appendChild(g);
+    w.setAttribute('transform-origin','300 300');
+    return w;
+  }
+  var bOut = wrap(WHO), bMid = wrap(WHI);
+
+  if(reduce){
+    bOut.setAttribute('transform','translate(300 300) scale(1) translate(-300 -300)');
+    bMid.setAttribute('transform','translate(300 300) scale(.92) translate(-300 -300)');
+    return; // one calm static frame, no loop
+  }
+
+  var running = true, raf = 0, t0 = performance.now();
+  // breath period 9s, gentle (matches core pulse), well under seizure thresholds
+  function frame(now){
+    if(!running) return;
+    var t = (now - t0) / 1000;
+    var b = Math.sin(t * (Math.PI*2/9));        // -1..1
+    var sOut = 0.82 + (b*0.5+0.5)*0.30;          // 0.82..1.12
+    var sMid = 1.10 - (b*0.5+0.5)*0.30;          // counter-breath 0.80..1.10
+    bOut.setAttribute('transform','translate(300 300) scale('+sOut.toFixed(4)+') translate(-300 -300)');
+    bMid.setAttribute('transform','translate(300 300) scale('+sMid.toFixed(4)+') translate(-300 -300)');
+    raf = requestAnimationFrame(frame);
+  }
+  raf = requestAnimationFrame(frame);
+
+  document.addEventListener('visibilitychange', function(){
+    if(document.hidden){
+      running=false;
+      if(raf) cancelAnimationFrame(raf), raf=0;
+    } else if(!running){
+      running=true; t0 = performance.now();
+      raf = requestAnimationFrame(frame);
+    }
+  });
+})();
+</script>
+</body>
+</html>

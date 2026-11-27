@@ -1,0 +1,10 @@
+{
+  "name": "genjutsu",
+  "description": "genjutsu: cast (motion), paint (visual identity) and bunshin (whole sites). Anti-AI-slop creative coding.",
+  "repository": "https://github.com/AThevon/genjutsu",
+  "license": "MIT",
+  "version": "4.2.1",
+  "author": {
+    "name": "AThevon"
+  }
+}

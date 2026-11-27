@@ -1,0 +1,217 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="description" content="A grid of dots ripples outward in expanding rings as the pointer moves, dots brightening pink and displacing along each wavefront.">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Ripple Field</title>
+<script>
+/* theme hook: the canvas loads the tile with ?theme=light|dark (or stamps data-theme on <html>).
+   Runs before first paint — no dark flash. Standalone default stays dark. */
+(function(){var t=new URLSearchParams(location.search).get('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);})();
+</script>
+<style>
+/* theme tokens — dark values are the defaults; light re-theme is the [data-theme="light"] block. */
+:root{
+  --ccp06-bg:#0a0a0f; --ccp06-acc:#ff5ca8; --ccp06-neutral:#9696a8; --cap-o:.45;
+}
+:root[data-theme="light"]{
+  --ccp06-bg:#f2f2f6; --ccp06-acc:#d60064; --ccp06-neutral:#8a8a9e; --cap-o:.55;
+}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--ccp06-bg)}
+#ccp06-c{display:block;width:100vw;height:100vh}
+.cap{position:fixed;left:8px;bottom:7px;font:600 10px/1 ui-monospace,Menlo,monospace;
+  color:var(--ccp06-acc);opacity:var(--cap-o);letter-spacing:.08em;text-transform:uppercase;user-select:none;pointer-events:none}
+</style><script type="application/json" id="forever-agent-meta">
+{
+ "file": "infinite/cursor-pointer/06-ripple-field.html",
+ "title": "Ripple Field",
+ "description": "Grid of dots ripples outward in expanding pink rings as the pointer moves; dots displace radially along each wavefront. Lissajous auto-demo when idle.",
+ "useWhen": "Dark-mode hero backgrounds, interactive landing sections, ambient pointer-reactive displays where motion follows the cursor.",
+ "avoidWhen": "Low-end devices — per-frame dot displacement loop scales with grid size. Light backgrounds require CSS overrides; avoid where subtle motion is needed.",
+ "agentPrompt": "Change the accent color from pink to electric cyan by setting ACC=[0,234,255], and increase ring expansion speed by changing the ringSpeed multiplier from 0.62 to 0.85. Theme: dark tokens live in :root, the light variant in :root[data-theme=\"light\"]; ?theme=light or a {type:'forever:theme'} postMessage switches at runtime.",
+ "editableAreas": [
+  "accent color (ACC=[255,92,168])",
+  "dot base radius (R=2.2)",
+  "grid gap (gap=Math.max(14,...))",
+  "ripple ring speed (ringSpeed multiplier 0.62)",
+  "max simultaneous ripples (MAXR=8)",
+  "auto-fire interval (interval=real?0.34:0.62)",
+  "theme tokens (:root dark defaults + [data-theme=light] overrides)"
+ ],
+ "preserveElements": [
+  "DPR-aware canvas sizing and setTransform",
+  "IIFE wrapper",
+  "visibilitychange pause guard",
+  "reduced-motion static fallback (fire + pre-step loop)",
+  "theme hook (?theme= bootstrap + forever:theme message listener + theme tokens)"
+ ],
+ "knownLimitations": [
+  "Per-frame dot displacement is O(dots * ripples) — heavy on large viewports with many ripples active",
+  "Background color hardcoded in CSS (#0a0a0f) — must edit to change from dark navy",
+  "No aria semantics — purely decorative canvas"
+ ],
+ "tier": "curated",
+ "labels": [
+  "mobile-ready",
+  "accessible",
+  "copy-paste-safe",
+  "minimal-deps",
+  "animation-heavy",
+  "light-ready"
+ ],
+ "tags": [
+  "dots",
+  "grid",
+  "ripple",
+  "canvas",
+  "pointer",
+  "wave",
+  "generative",
+  "ambient"
+ ]
+}
+</script>
+</head><body>
+<canvas id="ccp06-c"></canvas>
+<div class="cap">Ripple Field</div>
+<script>(function(){
+var cv=document.getElementById('ccp06-c'), x=cv.getContext('2d');
+var reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+var root=document.documentElement;
+var W=0,H=0,dpr=Math.min(2,window.devicePixelRatio||1),DT=0;
+var dots=[],cols=0,rows=0,gap=0,ox=0,oy=0,R=2.2;
+var ripples=[],MAXR=8;
+
+// colours JS draws with — read from tokens, re-read + invalidated on theme switch
+var C={};
+function hex2rgb(h){h=h.replace('#','');var n=parseInt(h,16);return[(n>>16)&255,(n>>8)&255,n&255];}
+function syncTheme(){
+  var cs=getComputedStyle(root);
+  C.accRgb=hex2rgb(cs.getPropertyValue('--ccp06-acc').trim());
+  C.neutralRgb=hex2rgb(cs.getPropertyValue('--ccp06-neutral').trim());
+}
+// live re-theme: the canvas broadcasts {type:'forever:theme', theme:'light'|'dark'}
+addEventListener('message',function(e){
+  var d=e.data;
+  if(d&&d.type==='forever:theme'&&(d.theme==='light'||d.theme==='dark')){
+    root.setAttribute('data-theme',d.theme);syncTheme();
+    if(reduce)draw();      // no rAF loop in reduced motion — force a recolor
+  }
+});
+syncTheme();
+
+function resize(){
+  W=cv.clientWidth;H=cv.clientHeight;
+  cv.width=W*dpr;cv.height=H*dpr;x.setTransform(dpr,0,0,dpr,0,0);
+  gap=Math.max(14,Math.min(W,H)/16);
+  R=Math.max(1.6,gap*0.16);
+  cols=Math.floor(W/gap)-1;rows=Math.floor(H/gap)-1;
+  cols=Math.max(3,cols);rows=Math.max(3,rows);
+  ox=(W-(cols-1)*gap)/2;oy=(H-(rows-1)*gap)/2;
+  dots.length=0;
+  for(var j=0;j<rows;j++)for(var i=0;i<cols;i++){
+    dots.push({hx:ox+i*gap,hy:oy+j*gap,x:0,y:0,s:1,o:0});
+  }
+}
+function fire(px,py){
+  if(ripples.length>=MAXR)ripples.shift();
+  ripples.push({x:px,y:py,t:0,life:1.55});
+}
+// virtual pointer
+var vt=0,vx=0,vy=0,px=0,py=0,real=false,lastMove=-1e9,lastFire=0;
+function lissa(t){
+  var cx=W*0.5,cy=H*0.5,ax=W*0.34,ay=H*0.30;
+  return [cx+Math.sin(t*0.62)*ax, cy+Math.sin(t*0.41+0.9)*ay];
+}
+function vis(){if(document.hidden){running=false;if(raf)cancelAnimationFrame(raf);}else if(!running&&!reduce){running=true;last=performance.now();raf=requestAnimationFrame(loop);}}
+var running=true,raf=0,last=0;
+window.addEventListener('resize',resize);
+cv.addEventListener('pointermove',function(e){
+  var r=cv.getBoundingClientRect();
+  px=e.clientX-r.left;py=e.clientY-r.top;real=true;lastMove=performance.now();
+});
+document.addEventListener('visibilitychange',vis);
+
+function step(dt){
+  var now=performance.now();
+  if(real&&now-lastMove>2600)real=false;
+  vt+=dt;
+  var tx,ty;
+  if(real){tx=px;ty=py;}else{var p=lissa(vt);tx=p[0];ty=p[1];}
+  // spring follow for cursor marker
+  vx+=(tx-vx)*Math.min(1,dt*(real?14:5));
+  vy+=(ty-vy)*Math.min(1,dt*(real?14:5));
+  // auto-fire taps along the path / under real pointer
+  lastFire+=dt;
+  var interval=real?0.34:0.62;
+  if(lastFire>=interval){lastFire=0;fire(vx,vy);}
+  // advance ripples
+  for(var k=ripples.length-1;k>=0;k--){
+    var rp=ripples[k];rp.t+=dt;if(rp.t>=rp.life)ripples.splice(k,1);
+  }
+  // displace dots
+  var ringSpeed=Math.max(W,H)*0.62;
+  for(var n=0;n<dots.length;n++){
+    var d=dots[n],dx=0,dy=0,sc=1,glow=0;
+    for(var k2=0;k2<ripples.length;k2++){
+      var rp2=ripples[k2],e=rp2.t/rp2.life;
+      var rad=rp2.t*ringSpeed;
+      var ddx=d.hx-rp2.x,ddy=d.hy-rp2.y,dist=Math.sqrt(ddx*ddx+ddy*ddy)||1;
+      var band=dist-rad;
+      var w=Math.exp(-(band*band)/(gap*gap*2.4));
+      var amp=(1-e)*w;
+      if(amp>0.002){
+        var push=amp*gap*0.55/dist;
+        dx+=ddx*push;dy+=ddy*push;
+        sc+=amp*1.4;glow+=amp;
+      }
+    }
+    d.x+=(dx-d.x)*Math.min(1,dt*16);
+    d.y+=(dy-d.y)*Math.min(1,dt*16);
+    d.s+=(sc-d.s)*Math.min(1,dt*16);
+    d.o+=(Math.min(1,glow)-d.o)*Math.min(1,dt*14);
+  }
+}
+function draw(){
+  x.clearRect(0,0,W,H);
+  var a=C.accRgb;
+  for(var n=0;n<dots.length;n++){
+    var d=dots[n],r=R*d.s;
+    var base=0.16+d.o*0.84;
+    x.beginPath();x.arc(d.hx+d.x,d.hy+d.y,r,0,6.2832);
+    if(d.o>0.04){
+      x.fillStyle='rgba('+a+','+base.toFixed(3)+')';
+    }else{
+      x.fillStyle='rgba('+C.neutralRgb+','+base.toFixed(3)+')';
+    }
+    x.fill();
+  }
+  // ripple rings
+  var ringSpeed=Math.max(W,H)*0.62;
+  for(var k=0;k<ripples.length;k++){
+    var rp=ripples[k],e=rp.t/rp.life,rad=rp.t*ringSpeed;
+    x.beginPath();x.arc(rp.x,rp.y,rad,0,6.2832);
+    x.strokeStyle='rgba('+a+','+((1-e)*0.22).toFixed(3)+')';
+    x.lineWidth=1.2;x.stroke();
+  }
+  // cursor marker
+  x.beginPath();x.arc(vx,vy,R*1.5,0,6.2832);
+  x.strokeStyle='rgba('+a+',0.55)';
+  x.lineWidth=1.4;x.stroke();
+  x.beginPath();x.arc(vx,vy,R*0.5,0,6.2832);
+  x.fillStyle='rgba('+a+',0.9)';x.fill();
+}
+function loop(now){
+  if(!running)return;
+  var dt=Math.min(0.05,(now-last)/1000);last=now;
+  step(dt);draw();
+  raf=requestAnimationFrame(loop);
+}
+resize();
+if(reduce){
+  // single static, legible frame: a few settled ripples
+  fire(W*0.42,H*0.45);fire(W*0.62,H*0.6);
+  for(var s=0;s<40;s++)step(0.016);
+  vx=W*0.5;vy=H*0.5;draw();
+}else{
+  last=performance.now();raf=requestAnimationFrame(loop);
+}
+})();</script>
+</body></html>

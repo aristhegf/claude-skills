@@ -1,0 +1,10 @@
+{
+  "name": "motion-graphics",
+  "description": "Motion graphics in code: brand intake, motion effects, animated charts, launch videos, reels and more.",
+  "repository": "https://github.com/charlie947/motion-graphics-skills",
+  "license": "MIT",
+  "version": "1.0.0",
+  "author": {
+    "name": "Charlie Hills"
+  }
+}

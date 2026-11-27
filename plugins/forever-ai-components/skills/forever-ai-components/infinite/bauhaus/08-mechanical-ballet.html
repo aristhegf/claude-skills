@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="description" content="Interlocking primary-colored discs, square plates and triangle vanes turn like a precise meshing machine linked by black levers.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mechanical Ballet</title>
+<script>
+/* theme hook: the canvas loads the tile with ?theme=light|dark (or stamps data-theme on <html>).
+   Runs before first paint — no dark flash. Standalone default stays dark. */
+(function(){var t=new URLSearchParams(location.search).get('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);})();
+</script>
+<style>
+  /* theme tokens — dark defaults (solid-dark-bg contract); light re-theme in [data-theme="light"]; JS reads both */
+  :root{--bh08-bg:#101012;--bh08-red:#e63329;--bh08-blu:#1f4ea8;--bh08-yel:#f2c200;--bh08-blk:#0a0a0c;--bh08-off:#ece6d8;--bh08-cap:#fff;--bh08-cap-o:.42}
+  :root[data-theme="light"]{--bh08-bg:#f6f2ea;--bh08-red:#cc2b1f;--bh08-blu:#1f4ea8;--bh08-yel:#ad7f08;--bh08-blk:#1b1b20;--bh08-off:#6f6659;--bh08-cap:#1b1b20;--bh08-cap-o:.5}
+  html,body{margin:0;height:100%;background:var(--bh08-bg);overflow:hidden}
+  #bh08-stage{position:fixed;inset:0;display:block;width:100%;height:100%}
+  .cap{position:fixed;left:8px;bottom:7px;font:600 10px/1 ui-monospace,Menlo,monospace;color:var(--bh08-cap);opacity:var(--bh08-cap-o);letter-spacing:.08em;text-transform:uppercase;user-select:none}
+  @media (prefers-reduced-motion:reduce){*{animation-duration:.001ms!important;animation-iteration-count:1!important}}
+</style>
+<script type="application/json" id="forever-agent-meta">
+{
+ "file": "infinite/bauhaus/08-mechanical-ballet.html",
+ "title": "Mechanical Ballet",
+ "description": "Five ratio-linked gear-hubs with rotating disc/square/triangle arms spin autonomously; black levers connect centers like a Bauhaus machine diagram.",
+ "useWhen": "Design-themed hero backgrounds, Bauhaus or modernist editorial layouts, motion studies for creative portfolios.",
+ "avoidWhen": "Light-background UIs (background hardcoded dark). Contexts requiring legible text overlaid on the canvas.",
+ "agentPrompt": "Change the main hub color from red to orange by setting RED=\"#e67e22\", and slow the primary hub from sp:1.0 to sp:0.5 in rig[0]. Theme: dark tokens live in :root, the light variant in :root[data-theme=\"light\"]; ?theme=light or a {type:'forever:theme'} postMessage switches at runtime.",
+ "editableAreas": [
+  "palette constants (RED, BLUE, YEL, OFF)",
+  "hub speeds (rig[n].sp)",
+  "arm counts (rig[n].arms)",
+  "arm shape types (rig[n].arm: 0=disc 1=square 2=triangle)",
+  "hub radii (rig[n].r)",
+  "lever width (lw = S*0.022)",
+  "theme tokens (:root dark defaults + [data-theme=light] overrides)"
+ ],
+ "preserveElements": [
+  "IIFE wrapper",
+  "prefers-reduced-motion guard (static frame fallback)",
+  "visibilitychange stop/start",
+  "DPR-aware canvas sizing",
+  "theme hook (?theme= bootstrap + forever:theme message listener + theme tokens)"
+ ],
+ "knownLimitations": [
+  "Hub positions use normalized coords (x/y fractions) relative to canvas size — repositioning requires editing the rig array",
+  "No interactive controls; all motion is autonomous"
+ ],
+ "tier": "curated",
+ "labels": [
+  "agent-ready",
+  "easy-to-modify",
+  "mobile-ready",
+  "accessible",
+  "copy-paste-safe",
+  "minimal-deps",
+  "light-ready"
+ ],
+ "tags": [
+  "bauhaus",
+  "geometric",
+  "canvas",
+  "mechanical",
+  "gears",
+  "primary-colors",
+  "loop"
+ ]
+}
+</script>
+</head>
+<body>
+<canvas id="bh08-stage" role="img" aria-label="Mechanical Ballet: interlocking discs and levers of Bauhaus primary shapes turning like a precise machine"></canvas>
+<div class="cap">Mechanical Ballet</div>
+<script>
+(function(){
+  "use strict";
+  var cv=document.getElementById("bh08-stage"),ctx=cv.getContext("2d");
+  var reduce=matchMedia("(prefers-reduced-motion:reduce)").matches;
+  // Bauhaus primary palette — the rig stores token KEYS, resolved through C at draw time,
+  // so one refill re-colours every hub, vane and lever on a theme switch.
+  var RED="red",BLUE="blu",YEL="yel",OFF="off";
+  var docEl=document.documentElement;
+  var C={bg:"#101012",red:"#e63329",blu:"#1f4ea8",yel:"#f2c200",blk:"#0a0a0c",off:"#ece6d8"};
+  function syncTheme(){
+    var cs=getComputedStyle(docEl), g=function(n){ return cs.getPropertyValue(n).trim(); };
+    C.bg=g("--bh08-bg"); C.red=g("--bh08-red"); C.blu=g("--bh08-blu");
+    C.yel=g("--bh08-yel"); C.blk=g("--bh08-blk"); C.off=g("--bh08-off");
+    if(reduce && W) frame(0);               // the static frame repaints on a theme switch
+  }
+  addEventListener("message",function(e){ var d=e.data;   // live re-theme broadcast from the canvas
+    if(d&&d.type==="forever:theme"&&(d.theme==="light"||d.theme==="dark")){ docEl.setAttribute("data-theme",d.theme); syncTheme(); }
+  });
+  var W=0,H=0,S=0,cx=0,cy=0,DPR=1;
+
+  // Gear/lever rig: each node is a rotating hub carrying primary-shape arms.
+  // hubs mesh by ratio so the whole thing reads as one machine.
+  // type: 0 disc(circle), 1 square plate, 2 triangle vane
+  var rig=[
+    {x:-0.26,y:-0.14,r:0.20,sp:1.0,ph:0.0, col:RED, arm:2, arms:3, hubc:OFF},
+    {x: 0.22,y:-0.20,r:0.135,sp:-1.48,ph:0.6,col:BLUE,arm:1, arms:4, hubc:YEL},
+    {x: 0.02,y: 0.10,r:0.16,sp:0.66,ph:1.7, col:YEL, arm:0, arms:5, hubc:RED},
+    {x:-0.30,y: 0.26,r:0.10,sp:-2.0,ph:0.2, col:BLUE,arm:2, arms:3, hubc:OFF},
+    {x: 0.34,y: 0.22,r:0.105,sp:1.9,ph:1.1, col:RED, arm:1, arms:4, hubc:YEL}
+  ];
+
+  function size(){
+    DPR=Math.min(2,window.devicePixelRatio||1);
+    W=cv.clientWidth;H=cv.clientHeight;
+    cv.width=Math.max(1,W*DPR);cv.height=Math.max(1,H*DPR);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    S=Math.min(W,H);cx=W/2;cy=H/2;
+  }
+
+  // draw a primary-shape arm of length L, half-width hw, at given color
+  function vane(type,L,hw,col){
+    ctx.fillStyle=C[col];
+    if(type===0){ // circle terminal on a thin stem
+      ctx.fillRect(0,-hw*0.34,L*0.7,hw*0.68);
+      ctx.beginPath();ctx.arc(L,0,hw*0.95,0,6.2832);ctx.fill();
+    }else if(type===1){ // square plate
+      ctx.fillRect(0,-hw*0.5,L,hw);
+      ctx.fillStyle=C.blk;
+      ctx.fillRect(L-hw*0.9,-hw*0.32,hw*0.64,hw*0.64);
+    }else{ // triangle vane
+      ctx.beginPath();
+      ctx.moveTo(0,-hw*0.55);ctx.lineTo(0,hw*0.55);ctx.lineTo(L,0);
+      ctx.closePath();ctx.fill();
+    }
+  }
+
+  function hub(n,t){
+    var px=cx+n.x*S, py=cy+n.y*S, R=n.r*S;
+    var ang=n.ph+ (reduce?0.7:t*n.sp*0.9);
+    // back ring (static-weight disc, primary color, off-dark cut)
+    ctx.save();
+    ctx.translate(px,py);
+    // base disc
+    ctx.beginPath();ctx.arc(0,0,R,0,6.2832);
+    ctx.fillStyle=C[n.col];ctx.fill();
+    // inner cut for mechanical depth
+    ctx.beginPath();ctx.arc(0,0,R*0.62,0,6.2832);
+    ctx.fillStyle=C.blk;ctx.fill();
+    // rotating arms
+    ctx.save();
+    ctx.rotate(ang);
+    var i,a,step=6.2832/n.arms, L=R*1.02, hw=R*0.30;
+    for(i=0;i<n.arms;i++){
+      ctx.save();
+      ctx.rotate(i*step);
+      vane(n.arm,L,hw,n.col);
+      ctx.restore();
+    }
+    ctx.restore();
+    // center cap (counter-rotating accent square)
+    ctx.save();
+    ctx.rotate(-ang*0.6);
+    ctx.fillStyle=C[n.hubc];
+    var c=R*0.30;
+    ctx.fillRect(-c,-c,c*2,c*2);
+    ctx.restore();
+    // bolt
+    ctx.beginPath();ctx.arc(0,0,R*0.10,0,6.2832);ctx.fillStyle=C.blk;ctx.fill();
+    ctx.restore();
+    return {px:px,py:py,R:R,ang:ang};
+  }
+
+  // connecting levers between hub centers — rhythm lines of the machine
+  function lever(ax,ay,bx,by,col,w){
+    var dx=bx-ax,dy=by-ay,d=Math.hypot(dx,dy);
+    if(d<0.0001)return;
+    ctx.save();
+    ctx.translate(ax,ay);ctx.rotate(Math.atan2(dy,dx));
+    ctx.fillStyle=C[col];
+    ctx.fillRect(0,-w/2,d,w);
+    ctx.fillStyle=C.blk;
+    ctx.fillRect(d*0.5-w*0.7,-w*0.7,w*1.4,w*1.4);
+    ctx.restore();
+  }
+
+  function frame(t){
+    ctx.fillStyle=C.bg;ctx.fillRect(0,0,W,H);
+    // composition frame band (Bauhaus modular margin)
+    var m=S*0.045;
+    ctx.fillStyle=C.off;ctx.fillRect(m,m,W-2*m,S*0.012);
+    ctx.fillStyle=C.red;ctx.fillRect(W-m-S*0.10,H-m-S*0.012,S*0.10,S*0.012);
+
+    var lw=S*0.022;
+    // levers first (under hubs)
+    lever(cx+rig[0].x*S,cy+rig[0].y*S, cx+rig[2].x*S,cy+rig[2].y*S, OFF,lw);
+    lever(cx+rig[2].x*S,cy+rig[2].y*S, cx+rig[1].x*S,cy+rig[1].y*S, OFF,lw);
+    lever(cx+rig[3].x*S,cy+rig[3].y*S, cx+rig[2].x*S,cy+rig[2].y*S, BLUE,lw*0.8);
+    lever(cx+rig[4].x*S,cy+rig[4].y*S, cx+rig[1].x*S,cy+rig[1].y*S, YEL,lw*0.8);
+
+    var i;
+    for(i=0;i<rig.length;i++) hub(rig[i],t);
+  }
+
+  var running=true,raf=0,t0=0;
+  function loop(now){
+    if(!running)return;
+    if(!t0)t0=now;
+    frame((now-t0)/1000);
+    raf=requestAnimationFrame(loop);
+  }
+
+  function start(){
+    if(reduce){frame(0);return;}
+    running=true;t0=0;raf=requestAnimationFrame(loop);
+  }
+  function stop(){running=false;if(raf)cancelAnimationFrame(raf);raf=0;}
+
+  document.addEventListener("visibilitychange",function(){
+    if(reduce)return;
+    if(document.hidden)stop();else start();
+  });
+  window.addEventListener("resize",function(){size();if(reduce)frame(0);});
+
+  size();syncTheme();start();
+})();
+</script>
+</body>
+</html>

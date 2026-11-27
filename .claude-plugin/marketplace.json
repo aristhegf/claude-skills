@@ -1,0 +1,95 @@
+{
+  "name": "design-skills",
+  "owner": {
+    "name": "aristhegf"
+  },
+  "metadata": {
+    "description": "Design, UI/UX, brand, motion, 3D and generative-art skills from 12 open-source repos, gathered in one place."
+  },
+  "plugins": [
+    {
+      "name": "brand-identity",
+      "source": "./plugins/brand-identity",
+      "description": "Brand identity sets from one brief: logo, type and palette built and measured together, then a guidelines kit.",
+      "license": "MIT",
+      "repository": "https://github.com/fatihaydost/brand-identity-skill"
+    },
+    {
+      "name": "code-painting",
+      "source": "./plugins/code-painting",
+      "description": "Claude Drawing: paint pictures in code (numpy + Pillow) in 83 styles, no image model.",
+      "license": "MIT",
+      "repository": "https://github.com/cloveric/claude-drawing-skill"
+    },
+    {
+      "name": "dembrandt",
+      "source": "./plugins/dembrandt",
+      "description": "45 UX and design-system skills: brand, tokens, layout, components, density, states, accessibility.",
+      "license": "MIT",
+      "repository": "https://github.com/dembrandt/dembrandt-skills"
+    },
+    {
+      "name": "forever-ai-components",
+      "source": "./plugins/forever-ai-components",
+      "description": "604 self-contained HTML/CSS/Canvas/SVG components, searchable by role, style, mood and performance.",
+      "license": "MIT",
+      "repository": "https://github.com/isas1/forever-ai-components"
+    },
+    {
+      "name": "genart",
+      "source": "./plugins/genart",
+      "description": "Long-form generative art: seeded determinism, features and rarity, previews and exports.",
+      "license": "MIT",
+      "repository": "https://github.com/camilleroux/genart-skill"
+    },
+    {
+      "name": "genjutsu",
+      "source": "./plugins/genjutsu",
+      "description": "genjutsu: cast (motion), paint (visual identity) and bunshin (whole sites). Anti-AI-slop creative coding.",
+      "license": "MIT",
+      "repository": "https://github.com/AThevon/genjutsu"
+    },
+    {
+      "name": "motion-graphics",
+      "source": "./plugins/motion-graphics",
+      "description": "Motion graphics in code: brand intake, motion effects, animated charts, launch videos, reels and more.",
+      "license": "MIT",
+      "repository": "https://github.com/charlie947/motion-graphics-skills"
+    },
+    {
+      "name": "open-3d",
+      "source": "./plugins/open-3d",
+      "description": "3D and animated web: three.js scenes, exploded views, scroll films, frame capture, site checks.",
+      "license": "MIT",
+      "repository": "https://github.com/Moh4696/open-3d-skills"
+    },
+    {
+      "name": "styleseed",
+      "source": "./plugins/styleseed",
+      "description": "StyleSeed: design-system rules your agent reads before each screen, with rendered checks.",
+      "license": "MIT",
+      "repository": "https://github.com/bitjaru/styleseed"
+    },
+    {
+      "name": "taste-skill",
+      "source": "./plugins/taste-skill",
+      "description": "tasteskill (design-taste-frontend): anti-slop frontend skill for company sites, checked in a real browser.",
+      "license": "MIT",
+      "repository": "https://github.com/Leonxlnx/taste-skill"
+    },
+    {
+      "name": "tastemaker",
+      "source": "./plugins/tastemaker",
+      "description": "Tastemaker: on-brand UI instead of generic AI output; study references, design passes, and audits of AI-looking UI.",
+      "license": "MIT",
+      "repository": "https://github.com/codeswithroh/tastemaker"
+    },
+    {
+      "name": "ui-ux-pro-max",
+      "source": "./plugins/ui-ux-pro-max",
+      "description": "UI/UX Pro Max: searchable styles, palettes, font pairings and UX rules, plus design, design-system, ui-styling, brand, banner-design and slides.",
+      "license": "MIT",
+      "repository": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill"
+    }
+  ]
+}

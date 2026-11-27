@@ -1,0 +1,36 @@
+{
+  "name": "forever-ai-components",
+  "description": "Zero-dependency single-file animated web components, free to browse and download.",
+  "repo": "https://github.com/isas1/forever-ai-components",
+  "canvas": "https://forevercomponents.com/infinite/",
+  "base": "https://raw.githubusercontent.com/isas1/forever-ai-components/main",
+  "count": 604,
+  "facetsUrl": "https://raw.githubusercontent.com/isas1/forever-ai-components/main/infinite/facets.json",
+  "index": "https://raw.githubusercontent.com/isas1/forever-ai-components/main/infinite/components.index.json",
+  "indexSchemaVersion": 3,
+  "tileFetchPattern": "https://raw.githubusercontent.com/isas1/forever-ai-components/main/infinite/{file}",
+  "facets": [
+    "role",
+    "technique",
+    "style",
+    "motion",
+    "intensity",
+    "interaction",
+    "perfTier",
+    "scheme",
+    "deps",
+    "useCases",
+    "mood",
+    "a11y"
+  ],
+  "adaptationDetail": "embedded in each tile as <script type=\"application/json\" id=\"forever-agent-meta\">",
+  "flow": [
+    "GET facets.json",
+    "GET components.index.json",
+    "filter by facet in code",
+    "GET tile by file",
+    "read forever-agent-meta block"
+  ],
+  "notice": "https://raw.githubusercontent.com/isas1/forever-ai-components/main/NOTICE.md",
+  "updated": "1.0.0"
+}

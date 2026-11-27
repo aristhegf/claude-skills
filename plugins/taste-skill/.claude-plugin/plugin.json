@@ -1,0 +1,10 @@
+{
+  "name": "taste-skill",
+  "description": "tasteskill (design-taste-frontend): anti-slop frontend skill for company sites, checked in a real browser.",
+  "repository": "https://github.com/Leonxlnx/taste-skill",
+  "license": "MIT",
+  "version": "2.5.1",
+  "author": {
+    "name": "leonxlnx"
+  }
+}

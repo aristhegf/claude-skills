@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="description" content="Soft warm and grey motes drift sideways on a cream paper field with random Brownian jitter, leaving faint fading trails; cursor stirs gusts.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pollen Brownian Drift</title>
+<script>
+/* theme hook: the canvas loads the tile with ?theme=light|dark (or stamps data-theme on <html>).
+   Runs before first paint — no dark flash. Standalone default stays dark. */
+(function(){var t=new URLSearchParams(location.search).get('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);})();
+</script>
+<style>
+  /* theme tokens — the tile's own (paper) palette is the default; the light re-theme is a
+     cleaner sheet with deeper motes. --pbd-warm/-cool are the mote rgb ends. */
+  :root{
+    --pbd-bg:#f2efe6; --pbd-wash:rgba(242,239,230,0.14); --pbd-accent:#c0563c; --pbd-cap-o:.36;
+    --pbd-warm:192,86,60; --pbd-cool:150,148,138;
+  }
+  :root[data-theme="light"]{
+    --pbd-bg:#faf7f0; --pbd-wash:rgba(250,247,240,0.14); --pbd-accent:#a8482f; --pbd-cap-o:.5;
+    --pbd-warm:176,72,48; --pbd-cool:128,126,116;
+  }
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--pbd-bg);}
+  #pbd-c{display:block;width:100%;height:100%;}
+  .pbd-cap{position:fixed;left:9px;bottom:8px;font:600 10px/1.2 ui-monospace,Menlo,Consolas,monospace;
+       letter-spacing:.14em;color:var(--pbd-accent);opacity:var(--pbd-cap-o);text-transform:uppercase;
+       pointer-events:none;user-select:none;}
+</style>
+<script type="application/json" id="forever-agent-meta">
+{
+ "file": "infinite/particles-physics/20-pollen-brownian-drift.html",
+ "title": "Pollen Brownian Drift",
+ "description": "Up to 260 warm and grey motes drift sideways on a cream field with random Brownian jitter, leaving faint fading trails; pointer and click stir gusts.",
+ "useWhen": "Organic/nature-themed backgrounds, editorial hero sections with a soft paper aesthetic, ambient loading screens.",
+ "avoidWhen": "Dark-background designs (background hardcoded cream). Content-heavy layouts where floating particles distract from text.",
+ "agentPrompt": "Change the particle palette to cool blue-grey tones by setting the warm accent RGB (192,86,60) to (80,130,200), reduce mote count cap to 160, and slow drift by setting the drift base to 0.10. Theme: dark tokens live in :root, the light variant in :root[data-theme=\"light\"]; ?theme=light or a {type:'forever:theme'} postMessage switches at runtime.",
+ "editableAreas": [
+  "particle count cap (N=260)",
+  "laminar drift speed (drift formula, +0.18 base)",
+  "mote radius range (0.7–3.1 * S)",
+  "accent color RGB (192,86,60 warm)",
+  "background/trail wash color (#f2efe6 / rgba 0.14 alpha)",
+  "theme tokens (:root dark defaults + [data-theme=light] overrides)"
+ ],
+ "preserveElements": [
+  "DPR-aware canvas sizing and setTransform",
+  "IIFE wrapper",
+  "reduced-motion static fallback (rest())",
+  "visibilitychange pause/resume",
+  "theme hook (?theme= bootstrap + forever:theme message listener + theme tokens)"
+ ],
+ "knownLimitations": [
+  "Background hardcoded cream (#f2efe6) in both CSS and canvas fill — must change both to retheme",
+  "No aria semantics on canvas — decorative only",
+  "Gust decays via 0.95 multiplier per frame; very slow framerate makes gust persist longer"
+ ],
+ "tier": "curated",
+ "labels": [
+  "accessible",
+  "mobile-ready",
+  "copy-paste-safe",
+  "minimal-deps",
+  "light-ready"
+ ],
+ "tags": [
+  "particles",
+  "brownian-motion",
+  "ambient",
+  "canvas",
+  "drift",
+  "organic",
+  "nature"
+ ]
+}
+</script>
+</head>
+<body>
+<canvas id="pbd-c"></canvas>
+<div class="pbd-cap">Pollen Brownian Drift</div>
+<script>
+(function(){
+  const cv=document.getElementById('pbd-c'),ctx=cv.getContext('2d');
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let W,H,DPR,S,N,parts,drift;
+  // paper + mote colours come from the tokens; a theme flip re-reads them and repaints the sheet
+  const root=document.documentElement, C={};
+  function syncTheme(){
+    const cs=getComputedStyle(root), g=n=>cs.getPropertyValue(n).trim();
+    C.bg=g('--pbd-bg');C.wash=g('--pbd-wash');
+    C.warm=g('--pbd-warm').split(',').map(Number);C.cool=g('--pbd-cool').split(',').map(Number);
+    if(W){ctx.fillStyle=C.bg;ctx.fillRect(0,0,W,H);if(reduce)rest();}   // old sheet would linger
+  }
+  addEventListener('message',e=>{const d=e.data;
+    if(d&&d.type==='forever:theme'&&(d.theme==='light'||d.theme==='dark')){
+      root.setAttribute('data-theme',d.theme);syncTheme();
+    }});
+  syncTheme();
+  function rnd(){return Math.random()*2-1;}
+  function seed(p,fresh){
+    p.x=fresh?Math.random()*W:p.x; p.y=Math.random()*H;
+    if(fresh)p.y=Math.random()*H;
+    p.r=(0.7+Math.random()*2.4)*S;        // mote radius
+    p.j=(0.5+Math.random()*1.3);          // jitter scale (mass inverse-ish)
+    p.h=12+Math.random()*16;              // hue spread toward accent
+    p.a=0.18+Math.random()*0.5;           // alpha
+  }
+  function size(){
+    DPR=Math.min(devicePixelRatio||1,2);
+    W=cv.clientWidth;H=cv.clientHeight;
+    cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);
+    S=Math.min(W,H)/360;
+    drift=Math.min(W,H)*0.0006+0.18;       // slow laminar sideways pull
+    N=Math.min(260,Math.round(Math.min(W,H)*0.55)+70);
+    parts=[];for(let i=0;i<N;i++){const p={};seed(p,true);parts.push(p);}
+    ctx.fillStyle=C.bg;ctx.fillRect(0,0,W,H);
+  }
+  addEventListener('resize',size);size();
+  let gust=0;
+  cv.addEventListener('pointermove',e=>{gust=Math.min(gust+0.4,3);});
+  cv.addEventListener('click',()=>{gust=Math.min(gust+1.6,4);});
+  function frame(){
+    // faint diffusion smear: translucent wash leaves fading trails
+    ctx.fillStyle=C.wash;ctx.fillRect(0,0,W,H);
+    gust*=0.95;
+    const dx=(drift+gust*0.6);
+    for(let i=0;i<N;i++){
+      const p=parts[i];
+      // Brownian: independent gaussian-ish kicks each axis
+      p.x+=dx + rnd()*p.j*S*1.6;
+      p.y+=rnd()*p.j*S*1.6 - 0.04*S;       // tiny upward bias, mostly chaos
+      // wrap the cloud as the laminar flow carries it off-frame
+      if(p.x>W+4){p.x=-4;p.y=Math.random()*H;}
+      else if(p.x<-4){p.x=W+4;}
+      if(p.y>H+4){p.y=-4;} else if(p.y<-4){p.y=H+4;}
+      const warm=p.h/28;                    // 0..~1 toward accent
+      const R=Math.round(C.warm[0]*warm+C.cool[0]*(1-warm));
+      const G=Math.round(C.warm[1]*warm+C.cool[1]*(1-warm));
+      const B=Math.round(C.warm[2]*warm+C.cool[2]*(1-warm));
+      ctx.fillStyle='rgba('+R+','+G+','+B+','+p.a+')';
+      ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,6.2832);ctx.fill();
+    }
+    raf=requestAnimationFrame(frame);
+  }
+  function rest(){
+    ctx.fillStyle=C.bg;ctx.fillRect(0,0,W,H);
+    for(let i=0;i<N;i++){const p=parts[i];
+      const warm=p.h/28;
+      const R=Math.round(C.warm[0]*warm+C.cool[0]*(1-warm)),G=Math.round(C.warm[1]*warm+C.cool[1]*(1-warm)),B=Math.round(C.warm[2]*warm+C.cool[2]*(1-warm));
+      ctx.fillStyle='rgba('+R+','+G+','+B+','+p.a+')';
+      ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,6.2832);ctx.fill();}
+  }
+  let raf=0;
+  function start(){if(!raf)raf=requestAnimationFrame(frame);}
+  function stop(){cancelAnimationFrame(raf);raf=0;}
+  document.addEventListener('visibilitychange',()=>{if(reduce)return;document.hidden?stop():start();});
+  if(reduce){rest();}else start();
+})();
+</script>
+</body>
+</html>

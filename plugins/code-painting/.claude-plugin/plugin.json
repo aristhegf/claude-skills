@@ -1,0 +1,10 @@
+{
+  "name": "code-painting",
+  "description": "Claude Drawing: paint pictures in code (numpy + Pillow) in 83 styles, no image model.",
+  "repository": "https://github.com/cloveric/claude-drawing-skill",
+  "license": "MIT",
+  "version": "1.0.0",
+  "author": {
+    "name": "cloveric"
+  }
+}

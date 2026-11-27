@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="description" content="Stained Ribbon — Art Nouveau Ornamental Panels. A self-contained, zero-dependency animated web component.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stained Ribbon</title>
+<script>
+/* theme hook: the canvas loads the tile with ?theme=light|dark (or stamps data-theme on <html>).
+   Runs before first paint — no dark flash. Standalone default stays dark. */
+(function(){var t=new URLSearchParams(location.search).get('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);})();
+</script>
+<style>
+  /* theme tokens — dark values are the defaults; the light parchment palette is the one
+     [data-theme="light"] block. Every colour the canvas draws is read from here. */
+  :root{
+    --muc06-bg:#231a12;--muc06-bg2:#2f2418;--muc06-cream:#f4ecd8;--muc06-sage:#8a9a5b;
+    --muc06-peach:#e7b98f;--muc06-gold:#c4a14e;--muc06-teal-deep:#1d4248;--muc06-cap:#f4ecd8;--muc06-cap-o:.46;
+  }
+  :root[data-theme="light"]{
+    --muc06-bg:#f4ecd8;--muc06-bg2:#fdf8ec;--muc06-cream:#fdf7e8;--muc06-sage:#657042;
+    --muc06-peach:#9b5c21;--muc06-gold:#81672b;--muc06-teal-deep:#1d4248;--muc06-cap:#5b4632;--muc06-cap-o:.55;
+  }
+  html,body{margin:0;height:100%;background:var(--muc06-bg);overflow:hidden}
+  #muc06-stage{position:fixed;inset:0;width:100%;height:100%;background:radial-gradient(circle at 50% 40%,var(--muc06-bg2),var(--muc06-bg))}
+  #muc06-cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .muc06-cap{position:fixed;left:8px;bottom:7px;font:600 10px/1 ui-monospace,Menlo,monospace;color:var(--muc06-cap);opacity:var(--muc06-cap-o);letter-spacing:.08em;text-transform:uppercase;user-select:none}
+</style>
+<script type="application/json" id="forever-agent-meta">
+{
+ "file": "infinite/mucha/06-stained-ribbon.html",
+ "title": "Stained Ribbon",
+ "description": "Three layered ribbons in teal, sage, and peach undulate across a dark ground in a stacked sine-wave motion, edged in gold with glinting enamel bead accents.",
+ "useWhen": "Art Nouveau hero sections, decorative banners, ambient background overlays in dark-theme UIs.",
+ "avoidWhen": "Light backgrounds (dark ground is hardcoded). Contexts needing text legibility across the ribbon band.",
+ "agentPrompt": "Change ribbon colors to dusty rose, lavender, and ochre by updating PAL.tealDeep, PAL.sage, and PAL.peach, then slow the wave by reducing t*1.2 to t*0.7. Theme: dark tokens live in :root, the light variant in :root[data-theme=\"light\"]; ?theme=light or a {type:'forever:theme'} postMessage switches at runtime.",
+ "editableAreas": [
+  "ribbon colors (PAL object)",
+  "wave speed multiplier (t*1.2)",
+  "amplitude (amp=H*0.18)",
+  "band thickness (band=H*0.16)",
+  "bead spacing (x+=64)",
+  "layer opacity values (L.a)",
+  "theme tokens (:root dark defaults + [data-theme=light] overrides)"
+ ],
+ "preserveElements": [
+  "DPR-aware canvas sizing in fitCanvas()",
+  "visibilitychange stop/start guard",
+  "prefers-reduced-motion static draw fallback",
+  "IIFE wrapper",
+  "theme hook (?theme= bootstrap + forever:theme message listener + theme tokens)"
+ ],
+ "knownLimitations": [
+  "Light re-theme via the [data-theme=light] token block; catalog bg/accent describe the dark default",
+  "No pointer interactivity — purely passive",
+  "Step size of 6px in path loop may show slight faceting at very large viewport widths"
+ ],
+ "tier": "curated",
+ "labels": [
+  "agent-ready",
+  "easy-to-modify",
+  "mobile-ready",
+  "accessible",
+  "copy-paste-safe",
+  "minimal-deps",
+  "light-ready"
+ ],
+ "tags": [
+  "art-nouveau",
+  "ribbon",
+  "wave",
+  "canvas",
+  "ambient",
+  "stained-glass"
+ ]
+}
+</script>
+</head>
+<body>
+<div id="muc06-stage" role="img" aria-label="A flowing Art Nouveau banner: stacked teal, sage and peach ribbons undulate across a dark ground, edged in gold and studded with enamel beads that catch the light as they ripple on a loop.">
+  <canvas id="muc06-cv"></canvas>
+</div>
+<div class="muc06-cap">Stained Ribbon</div>
+<script>
+(function(){
+  "use strict";
+  const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const root=document.documentElement;
+  const PAL={};                       // colours the canvas draws with — read from the CSS tokens
+  let BG0='',BG1='',ready=false;      // the ribbon gradients are rebuilt per frame from PAL
+  function syncTheme(){               // re-read tokens once per switch, then repaint
+    const cs=getComputedStyle(root), v=n=>cs.getPropertyValue(n).trim();
+    PAL.cream=v('--muc06-cream');PAL.sage=v('--muc06-sage');PAL.peach=v('--muc06-peach');
+    PAL.gold=v('--muc06-gold');PAL.tealDeep=v('--muc06-teal-deep');
+    BG0=v('--muc06-bg2');BG1=v('--muc06-bg');
+    if(ready) draw(performance.now());
+  }
+  addEventListener('message',function(e){const d=e.data;
+    if(d&&d.type==='forever:theme'&&(d.theme==='light'||d.theme==='dark')){root.setAttribute('data-theme',d.theme);syncTheme();}
+  });
+  const cv=document.getElementById('muc06-cv'); if(!cv) return;
+  function fitCanvas(c){
+    const dpr=Math.min(window.devicePixelRatio||1,2);
+    const r=c.getBoundingClientRect();
+    const w=Math.max(2,r.width), h=Math.max(2,r.height);
+    c.width=Math.round(w*dpr); c.height=Math.round(h*dpr);
+    const ctx=c.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
+    return {ctx,w,h,dpr};
+  }
+  function shade(hex,f){
+    const n=parseInt(hex.slice(1),16);
+    let r=Math.min(255,((n>>16)&255)*f)|0;
+    let g=Math.min(255,((n>>8)&255)*f)|0;
+    let b=Math.min(255,(n&255)*f)|0;
+    return `rgb(${r},${g},${b})`;
+  }
+  let S=fitCanvas(cv);
+  let t=0,last=performance.now();
+  function paintBg(){const g=S.ctx.createRadialGradient(S.w/2,S.h*0.4,0,S.w/2,S.h*0.4,Math.max(S.w,S.h));g.addColorStop(0,BG0);g.addColorStop(1,BG1);S.ctx.fillStyle=g;S.ctx.fillRect(0,0,S.w,S.h);}
+  function ribbonY(x,W,off){
+    return Math.sin(x/W*Math.PI*3+off)*0.5+Math.sin(x/W*Math.PI*5+off*1.3)*0.18;
+  }
+  function draw(now){
+    const dt=(now-last)/1000;last=now;
+    if(!REDUCED) t+=dt;
+    const ctx=S.ctx,W=S.w,H=S.h;
+    paintBg();
+    const midY=H*0.5, amp=H*0.18, band=H*0.16;
+    const layers=[
+      {col:PAL.tealDeep,off:0.0,sh:-band*0.9,a:0.5},
+      {col:PAL.sage,off:0.5,sh:0,a:0.95},
+      {col:PAL.peach,off:1.1,sh:band*0.9,a:0.7}
+    ];
+    layers.forEach(L=>{
+      ctx.save();ctx.globalAlpha=L.a;
+      const grad=ctx.createLinearGradient(0,midY-band,0,midY+band);
+      grad.addColorStop(0,shade(L.col,1.18));
+      grad.addColorStop(0.5,L.col);
+      grad.addColorStop(1,shade(L.col,0.7));
+      ctx.fillStyle=grad;
+      ctx.beginPath();
+      for(let x=0;x<=W;x+=6){
+        const y=midY+ribbonY(x,W,t*1.2+L.off)*amp+L.sh-band;
+        x?ctx.lineTo(x,y):ctx.moveTo(x,y);
+      }
+      for(let x=W;x>=0;x-=6){
+        const y=midY+ribbonY(x,W,t*1.2+L.off)*amp+L.sh+band;
+        ctx.lineTo(x,y);
+      }
+      ctx.closePath();ctx.fill();
+      ctx.strokeStyle=PAL.gold;ctx.lineWidth=1.6;ctx.globalAlpha=L.a*0.9;
+      ctx.beginPath();
+      for(let x=0;x<=W;x+=6){
+        const y=midY+ribbonY(x,W,t*1.2+L.off)*amp+L.sh-band;
+        x?ctx.lineTo(x,y):ctx.moveTo(x,y);
+      }
+      ctx.stroke();
+      ctx.globalAlpha=L.a;
+      for(let x=30;x<W;x+=64){
+        const y=midY+ribbonY(x,W,t*1.2+L.off)*amp+L.sh;
+        ctx.fillStyle=PAL.gold;ctx.beginPath();ctx.arc(x,y,3.4,0,7);ctx.fill();
+        ctx.fillStyle=PAL.cream;ctx.beginPath();ctx.arc(x-1,y-1,1.1,0,7);ctx.fill();
+      }
+      ctx.restore();
+    });
+  }
+  let raf=0, running=false;
+  function loop(){ if(!running) return; draw(performance.now()); raf=requestAnimationFrame(loop); }
+  function start(){ if(running) return; running=true; last=performance.now(); raf=requestAnimationFrame(loop); }
+  function stop(){ running=false; if(raf) cancelAnimationFrame(raf); raf=0; }
+  syncTheme(); ready=true;
+  paintBg();
+  let _rt;
+  window.addEventListener('resize',()=>{clearTimeout(_rt);_rt=setTimeout(()=>{S=fitCanvas(cv);if(REDUCED) draw(performance.now());},150);},{passive:true});
+  document.addEventListener('visibilitychange',()=>{ if(REDUCED) return; if(document.hidden) stop(); else start(); });
+  if(REDUCED){ draw(performance.now()); }
+  else start();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "open-3d",
+  "description": "3D and animated web: three.js scenes, exploded views, scroll films, frame capture, site checks.",
+  "repository": "https://github.com/Moh4696/open-3d-skills",
+  "license": "MIT",
+  "version": "1.0.0",
+  "author": {
+    "name": "exploraX"
+  }
+}
